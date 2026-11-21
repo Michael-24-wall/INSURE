@@ -76,6 +76,7 @@ INSTALLED_APPS = [
     "apps.vehicles",
     "apps.insurance",
     "apps.product_catalog",
+    "apps.dynamic_quotation",
     "apps.inspections",
     "apps.claims",
     "apps.payments",

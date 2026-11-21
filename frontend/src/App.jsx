@@ -14,6 +14,12 @@ import CatalogHome from "./pages/public/CatalogHome";
 import CatalogCategory from "./pages/public/CatalogCategory";
 import CatalogProductDetail from "./pages/public/CatalogProductDetail";
 import CatalogCompare from "./pages/public/CatalogCompare";
+import DynamicQuotationProducts from "./pages/quotation/DynamicQuotationProducts";
+import DynamicQuotationStart from "./pages/quotation/DynamicQuotationStart";
+import DynamicQuotationCompare from "./pages/quotation/DynamicQuotationCompare";
+import DynamicQuotationDetail from "./pages/quotation/DynamicQuotationDetail";
+import DynamicQuotationReview from "./pages/quotation/DynamicQuotationReview";
+import DynamicQuotationConfig from "./pages/quotation/DynamicQuotationConfig";
 import Login from "./pages/public/Login";
 import Register from "./pages/public/Register";
 import ForgotPassword from "./pages/public/ForgotPassword";
@@ -56,6 +62,7 @@ import AdminOrganizations from "./pages/admin/Organizations";
 import AdminVerification from "./pages/admin/Verification";
 import AdminProductModeration from "./pages/admin/ProductModeration";
 import AdminCatalog from "./pages/admin/CatalogAdmin";
+import AdminDynamicQuotationModeration from "./pages/admin/DynamicQuotationModeration";
 import AdminDealModeration from "./pages/admin/DealModeration";
 import AdminAttribution from "./pages/admin/Attribution";
 import AuditLog from "./pages/admin/AuditLog";
@@ -98,6 +105,8 @@ export default function App() {
         <Route path="/marketplace/catalog/category/:code" element={<CatalogCategory />} />
         <Route path="/marketplace/catalog/product/:id" element={<CatalogProductDetail />} />
         <Route path="/marketplace/catalog/compare" element={<CatalogCompare />} />
+        <Route path="/marketplace/quotations" element={<DynamicQuotationProducts />} />
+        <Route path="/marketplace/quotations/:productId" element={<DynamicQuotationStart />} />
         <Route path="/marketplace/insurers" element={<PublicInsurers />} />
         <Route path="/marketplace/insurer/:slug" element={<PublicInsurerDetail />} />
         <Route path="/marketplace/product/:id" element={<PublicProductDetail />} />
@@ -117,6 +126,10 @@ export default function App() {
           <Route path="/notifications" element={<Notifications />} />
           <Route path="/profile" element={<Profile />} />
           <Route path="/invitations/accept" element={<AcceptInvitation />} />
+
+            <Route path="/app/quotations" element={<DynamicQuotationReview />} />
+            <Route path="/app/quotations/compare" element={<DynamicQuotationCompare />} />
+          <Route path="/app/quotations/:id" element={<DynamicQuotationDetail />} />
 
           <Route element={<ProtectedRoute roles={CUSTOMER} />}>
             <Route path="/app" element={<CustomerDashboard />} />
@@ -152,6 +165,8 @@ export default function App() {
             <Route path="/provider/deals" element={<ProviderDeals />} />
             <Route path="/provider/quotes" element={<Quotations />} />
             <Route path="/provider/quotes/:id" element={<QuotationDetail />} />
+            <Route path="/provider/quotations" element={<DynamicQuotationReview />} />
+            <Route path="/provider/quotation-config" element={<DynamicQuotationConfig />} />
             <Route path="/provider/applications" element={<Applications />} />
             <Route path="/provider/applications/:id" element={<ApplicationDetail />} />
             <Route path="/provider/policies" element={<Policies />} />
@@ -204,6 +219,7 @@ export default function App() {
             <Route path="/admin/verification" element={<AdminVerification />} />
             <Route path="/admin/products" element={<AdminProductModeration />} />
             <Route path="/admin/catalog" element={<AdminCatalog />} />
+            <Route path="/admin/quotation-config" element={<AdminDynamicQuotationModeration />} />
             <Route path="/admin/deals" element={<AdminDealModeration />} />
             <Route path="/admin/attribution" element={<AdminAttribution />} />
             <Route path="/admin/audit" element={<AuditLog />} />
