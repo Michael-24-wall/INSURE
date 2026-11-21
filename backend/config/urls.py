@@ -21,6 +21,7 @@ urlpatterns = [
     path("api/v1/insurer-crm/", include("apps.insurer_crm.urls")),
     path("api/v1/business-network/", include("apps.business_network.urls")),
     path("api/v1/vehicles/", include("apps.vehicles.urls")),
+    path("api/v1/applications/", include("apps.application_workflows.urls")),
     path("api/v1/", include("apps.insurance.urls")),
     path("api/v1/catalog/", include("apps.product_catalog.urls")),
     path("api/v1/dynamic-quotation/", include("apps.dynamic_quotation.urls")),

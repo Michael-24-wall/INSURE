@@ -74,6 +74,9 @@ import Quotations from "./pages/Quotations";
 import QuotationDetail from "./pages/QuotationDetail";
 import Applications from "./pages/Applications";
 import ApplicationDetail from "./pages/ApplicationDetail";
+import ApplicationWorkflows from "./pages/applications/ApplicationWorkflows";
+import ApplicationWorkflowStart from "./pages/applications/ApplicationWorkflowStart";
+import ApplicationWorkflowDetail from "./pages/applications/ApplicationWorkflowDetail";
 import Policies from "./pages/Policies";
 import PolicyDetail from "./pages/PolicyDetail";
 import Payments from "./pages/Payments";
@@ -145,6 +148,9 @@ export default function App() {
             <Route path="/app/applications" element={<Applications />} />
             <Route path="/app/applications/:id/journey" element={<ApplicationJourney />} />
             <Route path="/app/applications/:id" element={<ApplicationDetail />} />
+            <Route path="/app/application-workflows" element={<ApplicationWorkflows />} />
+            <Route path="/app/application-workflows/new" element={<ApplicationWorkflowStart />} />
+            <Route path="/app/application-workflows/:id" element={<ApplicationWorkflowDetail />} />
             <Route path="/app/policies" element={<Policies />} />
             <Route path="/app/policies/:id" element={<PolicyDetail />} />
             <Route path="/app/claims" element={<Claims />} />
@@ -175,6 +181,8 @@ export default function App() {
             <Route path="/provider/quotation-config" element={<DynamicQuotationConfig />} />
             <Route path="/provider/applications" element={<Applications />} />
             <Route path="/provider/applications/:id" element={<ApplicationDetail />} />
+            <Route path="/provider/application-workflows" element={<ApplicationWorkflows />} />
+            <Route path="/provider/application-workflows/:id" element={<ApplicationWorkflowDetail />} />
             <Route path="/provider/policies" element={<Policies />} />
             <Route path="/provider/policies/:id" element={<PolicyDetail />} />
             <Route path="/provider/payments" element={<Payments />} />
@@ -205,6 +213,8 @@ export default function App() {
             <Route path="/broker" element={<BrokerDashboard />} />
             <Route path="/broker/referrals" element={<BrokerReferrals />} />
             <Route path="/broker/applications" element={<BrokerApplications />} />
+            <Route path="/broker/application-workflows" element={<ApplicationWorkflows />} />
+            <Route path="/broker/application-workflows/:id" element={<ApplicationWorkflowDetail />} />
             <Route path="/broker/underwriting" element={<UnderwritingQueue />} />
             <Route path="/broker/underwriting/:id" element={<UnderwritingCase />} />
             <Route path="/broker/appointments" element={<BrokerAppointments />} />
@@ -230,6 +240,8 @@ export default function App() {
             <Route path="/admin/quotation-config" element={<AdminDynamicQuotationModeration />} />
             <Route path="/admin/underwriting" element={<UnderwritingQueue />} />
             <Route path="/admin/underwriting/:id" element={<UnderwritingCase />} />
+            <Route path="/admin/application-workflows" element={<ApplicationWorkflows />} />
+            <Route path="/admin/application-workflows/:id" element={<ApplicationWorkflowDetail />} />
             <Route path="/admin/deals" element={<AdminDealModeration />} />
             <Route path="/admin/attribution" element={<AdminAttribution />} />
             <Route path="/admin/audit" element={<AuditLog />} />

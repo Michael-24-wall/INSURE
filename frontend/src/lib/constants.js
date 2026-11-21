@@ -179,4 +179,12 @@ export const STATUS_LABELS = {
   suspended: "Suspended",
   paid: "Paid",
   pending_verification: "Pending verification",
+  validation_pending: "Validation pending",
+  documents_required: "Documents required",
+  documents_submitted: "Documents submitted",
+  documents_under_review: "Documents under review",
+  underwriting_review: "Underwriting review",
+  pending_insurer_decision: "Awaiting insurer decision",
+  approved_with_conditions: "Approved with conditions",
+  ready_for_policy_issuance: "Ready for issuance",
 };
