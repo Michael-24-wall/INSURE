@@ -68,6 +68,11 @@ class Payment(TimeStampedModel):
 
     class Meta:
         ordering = ["-created_at"]
+        indexes = [
+            models.Index(fields=["status", "created_at"], name="payments_status_time_idx"),
+            models.Index(fields=["verified_at", "status"], name="payments_verified_status_idx"),
+            models.Index(fields=["method", "status"], name="payments_method_status_idx"),
+        ]
 
     def __str__(self):
         return self.reference
@@ -122,6 +127,9 @@ class Refund(TimeStampedModel):
 
     class Meta:
         ordering = ["-created_at"]
+        indexes = [
+            models.Index(fields=["status", "completed_at"], name="refunds_status_completed_idx"),
+        ]
 
     def __str__(self):
         return f"Refund {self.amount} for {self.payment.reference}"
@@ -155,6 +163,9 @@ class Commission(TimeStampedModel):
 
     class Meta:
         ordering = ["-created_at"]
+        indexes = [
+            models.Index(fields=["status", "created_at"], name="commissions_status_time_idx"),
+        ]
 
     def __str__(self):
         return f"Commission {self.amount} for {self.policy.policy_number}"

@@ -35,6 +35,11 @@ class MarketplaceEvent(models.Model):
 
     class Meta:
         ordering = ["-created_at"]
+        indexes = [
+            models.Index(fields=["event_type", "created_at"], name="analytics_event_type_time_idx"),
+            models.Index(fields=["insurer", "created_at"], name="analytics_insurer_time_idx"),
+            models.Index(fields=["product", "created_at"], name="analytics_product_time_idx"),
+        ]
 
     def __str__(self):
         return f"{self.event_type}: {self.dedupe_key}"

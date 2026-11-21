@@ -70,6 +70,8 @@ import Notifications from "./pages/Notifications";
 import Profile from "./pages/Profile";
 
 const AdminDashboard = lazy(() => import("./pages/admin/AdminDashboard"));
+const EnterpriseDashboard = lazy(() => import("./pages/analytics/EnterpriseDashboard"));
+const ReportCenter = lazy(() => import("./pages/analytics/ReportCenter"));
 
 const CUSTOMER = ["customer"];
 const PROVIDER = ["provider_admin", "provider_staff"];
@@ -144,6 +146,13 @@ export default function App() {
             <Route path="/provider/policies" element={<Policies />} />
             <Route path="/provider/policies/:id" element={<PolicyDetail />} />
             <Route path="/provider/payments" element={<Payments />} />
+            <Route path="/provider/analytics" element={<EnterpriseDashboard dashboardType="executive" title="Executive analytics" description="Live acquisition, application and policy intelligence for this insurer." />} />
+            <Route path="/provider/analytics/finance" element={<EnterpriseDashboard dashboardType="finance" title="Financial reporting" description="Verified payment, refund and existing commission records without accounting recognition." />} />
+            <Route path="/provider/analytics/claims" element={<EnterpriseDashboard dashboardType="claims" title="Claims analytics" description="Claims lifecycle, category workload and processing duration from recorded claim activity." />} />
+            <Route path="/provider/analytics/products" element={<EnterpriseDashboard dashboardType="product" title="Product performance" description="Marketplace engagement and workflow conversion by insurance product." />} />
+            <Route path="/provider/analytics/brokers" element={<EnterpriseDashboard dashboardType="broker" title="Broker performance" description="Broker referral, registration, quotation, application and policy counts." />} />
+            <Route path="/provider/analytics/employees" element={<EnterpriseDashboard dashboardType="employee" title="Employee productivity" description="Transparent workflow activity indicators for individual contributors and managers." />} />
+            <Route path="/provider/reports" element={<ReportCenter />} />
             <Route path="/provider/settings" element={<ProviderSettings />} />
           </Route>
 
@@ -166,6 +175,8 @@ export default function App() {
             <Route path="/broker/applications" element={<BrokerApplications />} />
             <Route path="/broker/appointments" element={<BrokerAppointments />} />
             <Route path="/broker/documents" element={<BrokerDocuments />} />
+            <Route path="/broker/analytics" element={<EnterpriseDashboard dashboardType="broker" title="Broker performance" description="Referral funnel and policy outcomes across appointed insurers." />} />
+            <Route path="/broker/reports" element={<ReportCenter />} />
           </Route>
           <Route element={<ProtectedRoute roles={["dealer_admin", "dealer_staff"]} />}>
             <Route path="/dealer" element={<DealerDashboard />} />
@@ -184,6 +195,8 @@ export default function App() {
             <Route path="/admin/deals" element={<AdminDealModeration />} />
             <Route path="/admin/attribution" element={<AdminAttribution />} />
             <Route path="/admin/audit" element={<AuditLog />} />
+            <Route path="/admin/analytics" element={<EnterpriseDashboard dashboardType="platform" title="Platform analytics" description="Marketplace health, moderation workload, integration health and insurer comparisons." />} />
+            <Route path="/admin/reports" element={<ReportCenter />} />
             <Route path="/admin/settings" element={<AdminSettings />} />
           </Route>
 

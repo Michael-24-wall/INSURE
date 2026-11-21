@@ -52,6 +52,11 @@ class Claim(TimeStampedModel):
 
     class Meta:
         ordering = ["-created_at"]
+        indexes = [
+            models.Index(fields=["officer", "status"], name="claims_officer_status_idx"),
+            models.Index(fields=["created_at", "status"], name="claims_created_status_idx"),
+            models.Index(fields=["settled_at", "status"], name="claims_settled_status_idx"),
+        ]
 
     def __str__(self):
         return self.claim_number

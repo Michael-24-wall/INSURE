@@ -63,6 +63,13 @@ const providerNav = [
   { to: "/provider/onboarding", label: "Verification", icon: ShieldCheck, permission: "onboarding" },
   { to: "/provider/products", label: "Products", icon: Package, permission: "products" },
   { to: "/provider/deals", label: "Deals", icon: Tag, permission: "deals" },
+  { to: "/provider/analytics", label: "Executive analytics", icon: Gauge, permission: "analytics" },
+  { to: "/provider/analytics/finance", label: "Financial reporting", icon: ReceiptText, permission: "finance" },
+  { to: "/provider/analytics/claims", label: "Claims analytics", icon: TriangleAlert, permission: "claims" },
+  { to: "/provider/analytics/products", label: "Product performance", icon: Package, permission: "products" },
+  { to: "/provider/analytics/brokers", label: "Broker performance", icon: ShieldCheck, permission: "brokers" },
+  { to: "/provider/analytics/employees", label: "Employee productivity", icon: Users, permission: "analytics" },
+  { to: "/provider/reports", label: "Report center", icon: ReceiptText, permission: "analytics" },
 ];
 
 const dealerNav = [
@@ -76,6 +83,8 @@ const brokerNav = [
   { to: "/broker/applications", label: "Insurer applications", icon: FileSearch },
   { to: "/broker/appointments", label: "Appointments", icon: ShieldCheck },
   { to: "/broker/documents", label: "Documents", icon: ScrollText },
+  { to: "/broker/analytics", label: "Performance analytics", icon: Gauge },
+  { to: "/broker/reports", label: "Reports", icon: ReceiptText },
 ];
 
 const inspectorNav = [
@@ -99,6 +108,8 @@ const adminNav = [
   { to: "/claims", label: "Claims", icon: TriangleAlert },
   { to: "/inspections", label: "Inspections", icon: CalendarCheck },
   { to: "/admin/audit", label: "Audit log", icon: ScrollText },
+  { to: "/admin/analytics", label: "Platform analytics", icon: Gauge },
+  { to: "/admin/reports", label: "Report center", icon: ReceiptText },
   { to: "/admin/settings", label: "Settings", icon: Settings },
 ];
 
@@ -171,6 +182,13 @@ const pageTitles = {
   "/provider/applications": "Applications",
   "/provider/policies": "Policies",
   "/provider/payments": "Payments",
+  "/provider/analytics": "Executive analytics",
+  "/provider/analytics/finance": "Financial reporting",
+  "/provider/analytics/claims": "Claims analytics",
+  "/provider/analytics/products": "Product performance",
+  "/provider/analytics/brokers": "Broker performance",
+  "/provider/analytics/employees": "Employee productivity",
+  "/provider/reports": "Report center",
   "/inspector": "Inspector overview",
   "/inspector/inspections": "My inspections",
   "/claims": "Claims workspace",
@@ -182,6 +200,8 @@ const pageTitles = {
   "/admin/products": "Product approvals",
   "/admin/attribution": "Attribution oversight",
   "/admin/audit": "Audit log",
+  "/admin/analytics": "Platform analytics",
+  "/admin/reports": "Report center",
   "/admin/settings": "Platform settings",
   "/agent": "Agent overview",
   "/agent/policies": "Policies",
@@ -191,6 +211,8 @@ const pageTitles = {
   "/broker/applications": "Insurer applications",
   "/broker/appointments": "Appointments",
   "/broker/documents": "Broker documents",
+  "/broker/analytics": "Broker performance analytics",
+  "/broker/reports": "Reports",
   "/dealer": "Business network",
   "/dealer/quotes": "Quotations",
   "/dealer/applications": "Applications",

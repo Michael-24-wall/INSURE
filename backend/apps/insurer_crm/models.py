@@ -42,6 +42,10 @@ class ApplicationAssignment(TimeStampedModel):
 
     class Meta:
         ordering = ["-assigned_at"]
+        indexes = [
+            models.Index(fields=["insurer", "is_active", "assigned_at"], name="crm_assign_insurer_active_idx"),
+            models.Index(fields=["assigned_to", "assigned_at"], name="crm_assign_user_time_idx"),
+        ]
 
     def __str__(self):
         return f"{self.application.application_number}: {self.assigned_to_id or 'unassigned'}"
@@ -114,6 +118,11 @@ class ApplicationStatusHistory(TimeStampedModel):
 
     class Meta:
         ordering = ["-occurred_at"]
+        indexes = [
+            models.Index(fields=["insurer", "occurred_at"], name="crm_status_insurer_time_idx"),
+            models.Index(fields=["actor", "occurred_at"], name="crm_status_actor_time_idx"),
+            models.Index(fields=["application", "to_status", "occurred_at"], name="crm_status_app_status_time_idx"),
+        ]
 
     def __str__(self):
         return f"{self.application.application_number}: {self.from_status or '-'} -> {self.to_status}"
@@ -236,6 +245,11 @@ class ApplicationDocumentRequest(TimeStampedModel):
 
     class Meta:
         ordering = ["-created_at"]
+        indexes = [
+            models.Index(fields=["insurer", "status"], name="crm_doc_insurer_status_idx"),
+            models.Index(fields=["application", "status"], name="crm_doc_app_status_idx"),
+            models.Index(fields=["due_at", "status"], name="crm_doc_due_status_idx"),
+        ]
 
     def __str__(self):
         return f"{self.application.application_number}: {self.name}"
