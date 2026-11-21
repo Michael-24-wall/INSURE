@@ -1,6 +1,7 @@
 """Create idempotent local/E2E test accounts for every supported role."""
 import json
 import secrets
+from datetime import timedelta
 from pathlib import Path
 
 from django.conf import settings
@@ -9,6 +10,7 @@ from django.db import connection, transaction
 from django.utils import timezone
 
 from apps.accounts.models import AgentProfile, CustomerProfile, InspectorProfile, User
+from apps.broker_network.models import BrokerProfile
 from apps.common.test_accounts import TEST_ACCOUNTS, TEST_ACCOUNT_ORGS
 from apps.insurance.models import Insurer
 from apps.organizations.models import Membership, Organization
@@ -167,6 +169,23 @@ class Command(BaseCommand):
                         "is_verified": True,
                     },
                 )
+            elif spec.get("profile") == "broker":
+                BrokerProfile.objects.update_or_create(
+                    user=user,
+                    defaults={
+                        "organization": organizations.get("agency"),
+                        "broker_type": BrokerProfile.Type.AGENCY,
+                        "display_name": f"{spec['first_name']} {spec['last_name']}",
+                        "registration_number": "QA-BRK-001",
+                        "license_number": "QA-BROKER-001",
+                        "license_expiry_date": timezone.now().date() + timedelta(days=365),
+                        "email": spec["email"],
+                        "country": "Kenya",
+                        "county": "Nairobi",
+                        "status": BrokerProfile.Status.VERIFIED,
+                        "verified_at": timezone.now(),
+                    },
+                )
             elif spec.get("profile") == "inspector":
                 InspectorProfile.objects.update_or_create(
                     user=user,
@@ -259,7 +278,7 @@ class Command(BaseCommand):
                 "",
                 "- There is no dedicated Underwriter role; the underwriter test account uses Provider Staff.",
                 "- There is no dedicated Finance Officer role; the finance test account uses Provider Staff.",
-                "- There is no dedicated Broker role; the broker test account uses Agent in an agency organization.",
+                "- The broker test account uses the dedicated Broker role and verified broker profile.",
                 "- Platform ledger balances, manual journal posting, and settlement reconciliation remain Platform Admin only.",
                 "",
             ]

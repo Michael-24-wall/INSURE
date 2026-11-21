@@ -27,7 +27,12 @@ import ProviderOnboarding from "./pages/provider/Onboarding";
 import ProviderDeals from "./pages/provider/Deals";
 import ProviderSettings from "./pages/provider/ProviderSettings";
 import ProviderBusinessNetwork from "./pages/provider/BusinessNetwork";
+import ProviderBrokerManagement from "./pages/provider/BrokerManagement";
 import Workforce from "./pages/provider/Workforce";
+import BrokerDashboard from "./pages/broker/BrokerDashboard";
+import BrokerApplications from "./pages/broker/BrokerApplications";
+import BrokerAppointments from "./pages/broker/BrokerAppointments";
+import BrokerDocuments from "./pages/broker/BrokerDocuments";
 import AcceptInvitation from "./pages/AcceptInvitation";
 import InspectorDashboard from "./pages/inspector/InspectorDashboard";
 import AgentDashboard from "./pages/agent/AgentDashboard";
@@ -59,6 +64,7 @@ const AdminDashboard = lazy(() => import("./pages/admin/AdminDashboard"));
 
 const CUSTOMER = ["customer"];
 const PROVIDER = ["provider_admin", "provider_staff"];
+const BROKER = ["broker"];
 const ADMIN = ["admin", "super_admin"];
 const CLAIMS = ["provider_admin", "provider_staff", "claims_officer", "admin", "super_admin"];
 const INSPECTIONS = ["customer", "provider_admin", "provider_staff", "claims_officer", "inspector", "admin", "super_admin"];
@@ -79,6 +85,7 @@ export default function App() {
       <Route element={<PublicOnlyRoute />}>
         <Route path="/login" element={<Login />} />
         <Route path="/register" element={<Register />} />
+        <Route path="/register/broker" element={<Register />} />
         <Route path="/forgot-password" element={<ForgotPassword />} />
       </Route>
       <Route path="/reset-password" element={<ResetPassword />} />
@@ -110,6 +117,7 @@ export default function App() {
             <Route path="/provider" element={<ProviderDashboard />} />
             <Route path="/provider/network" element={<ProviderBusinessNetwork />} />
             <Route path="/provider/workforce" element={<Workforce />} />
+            <Route path="/provider/brokers" element={<ProviderBrokerManagement />} />
             <Route path="/provider/onboarding" element={<ProviderOnboarding />} />
             <Route path="/provider/products" element={<Products />} />
             <Route path="/provider/deals" element={<ProviderDeals />} />
@@ -136,6 +144,12 @@ export default function App() {
             <Route path="/agent/commissions" element={<Commissions />} />
           </Route>
 
+          <Route element={<ProtectedRoute roles={BROKER} />}>
+            <Route path="/broker" element={<BrokerDashboard />} />
+            <Route path="/broker/applications" element={<BrokerApplications />} />
+            <Route path="/broker/appointments" element={<BrokerAppointments />} />
+            <Route path="/broker/documents" element={<BrokerDocuments />} />
+          </Route>
           <Route element={<ProtectedRoute roles={["dealer_admin", "dealer_staff"]} />}>
             <Route path="/dealer" element={<DealerDashboard />} />
             <Route path="/dealer/quotes" element={<Quotations />} />

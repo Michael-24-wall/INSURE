@@ -56,7 +56,7 @@ export async function waitForApi(request, token, url, predicate, timeout = 15_00
 
 export async function registerViaUi(page, type, form) {
   await page.goto("/register");
-  const label = type === "provider" ? "Insurer" : type === "dealer" ? "Dealership" : "Customer";
+  const label = type === "provider" ? "Insurer" : type === "dealer" ? "Dealership" : type === "broker" ? "Broker" : "Customer";
   await page.getByRole("button", { name: label, exact: true }).click();
   await page.getByLabel("First name").fill(form.firstName);
   await page.getByLabel("Last name").fill(form.lastName);
@@ -64,12 +64,26 @@ export async function registerViaUi(page, type, form) {
   await page.getByLabel("Phone number").fill("+254700000123");
   await page.getByLabel(/^Password/).fill(form.password);
   if (form.organizationName) {
-    const orgLabel = type === "dealer" ? "Registered dealership name" : "Registered company name";
+    const orgLabel = type === "dealer"
+      ? "Registered dealership name"
+      : type === "broker"
+        ? "Registered brokerage name"
+        : "Registered company name";
     await page.getByLabel(orgLabel).fill(form.organizationName);
     await page.getByLabel("Your position").fill("E2E Manager");
   }
+  if (type === "broker") {
+    await page.getByLabel("Licence number").fill(form.licenseNumber || "E2E-BRK-001");
+    await page.getByLabel("Licence expiry date").fill(form.licenseExpiry || "2027-12-31");
+  }
   await page.getByRole("checkbox").check();
-  const button = type === "provider" ? "Create provider account" : type === "dealer" ? "Create dealership account" : "Create customer account";
+  const button = type === "provider"
+    ? "Create provider account"
+    : type === "dealer"
+      ? "Create dealership account"
+      : type === "broker"
+        ? "Create broker account"
+        : "Create customer account";
   await page.getByRole("button", { name: button }).click();
   await expect(page.getByRole("dialog").getByRole("heading", { name: "Account created" })).toBeVisible();
   await page.getByRole("button", { name: "Verify email now" }).click();

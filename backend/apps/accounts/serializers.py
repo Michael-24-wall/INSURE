@@ -303,6 +303,99 @@ class DealerRegisterSerializer(serializers.Serializer):
         return user, org, token
 
 
+class BrokerRegisterSerializer(serializers.Serializer):
+    email = serializers.EmailField()
+    password = serializers.CharField(write_only=True)
+    first_name = serializers.CharField(max_length=150)
+    last_name = serializers.CharField(max_length=150)
+    phone = serializers.CharField(max_length=30, required=False, allow_blank=True)
+    broker_type = serializers.ChoiceField(
+        choices=[("individual", "Individual broker"), ("agency", "Brokerage agency")],
+        default="individual",
+    )
+    display_name = serializers.CharField(max_length=255, required=False, allow_blank=True)
+    organization_name = serializers.CharField(max_length=255, required=False, allow_blank=True)
+    registration_number = serializers.CharField(max_length=100, required=False, allow_blank=True)
+    license_number = serializers.CharField(max_length=100)
+    license_expiry_date = serializers.DateField(required=False, allow_null=True)
+    address = serializers.CharField(max_length=255, required=False, allow_blank=True)
+    country = serializers.CharField(max_length=100, required=False, allow_blank=True, default="Kenya")
+    county = serializers.CharField(max_length=100, required=False, allow_blank=True)
+
+    def validate_email(self, value):
+        if User.objects.filter(email__iexact=value).exists():
+            raise serializers.ValidationError("An account with this email already exists.")
+        return value.lower()
+
+    def validate_password(self, value):
+        validate_password(value)
+        return value
+
+    def validate(self, attrs):
+        if attrs.get("broker_type") == "agency" and not attrs.get("organization_name"):
+            raise serializers.ValidationError({"organization_name": "Brokerage name is required for agency accounts."})
+        org_name = attrs.get("organization_name")
+        if org_name and Organization.objects.filter(name__iexact=org_name).exists():
+            raise serializers.ValidationError({"organization_name": "An organization with this name already exists."})
+        expiry = attrs.get("license_expiry_date")
+        if expiry and expiry < timezone.now().date():
+            raise serializers.ValidationError({"license_expiry_date": "The broker licence must not be expired."})
+        return attrs
+
+    @transaction.atomic
+    def create(self, validated_data):
+        from apps.audit.services import log_action
+        from apps.broker_network.models import BrokerProfile
+
+        password = validated_data.pop("password")
+        broker_type = validated_data["broker_type"]
+        org_name = validated_data.pop("organization_name", "")
+        display_name = validated_data.pop("display_name", "")
+        license_number = validated_data["license_number"]
+        user = User.objects.create_user(
+            password=password,
+            role=User.Role.BROKER,
+            first_name=validated_data["first_name"],
+            last_name=validated_data["last_name"],
+            email=validated_data["email"],
+            phone=validated_data.get("phone", ""),
+        )
+        organization = None
+        if broker_type == "agency":
+            organization = Organization.objects.create(
+                name=org_name,
+                organization_type=Organization.Type.AGENCY,
+                registration_number=validated_data.get("registration_number", ""),
+                email=user.email,
+                phone=user.phone,
+                address=validated_data.get("address", ""),
+                country=validated_data.get("country", "") or "Kenya",
+                county=validated_data.get("county", ""),
+                representative_name=f"{user.first_name} {user.last_name}".strip(),
+                representative_phone=user.phone,
+                status=Organization.Status.PENDING,
+            )
+        profile = BrokerProfile.objects.create(
+            user=user,
+            organization=organization,
+            broker_type=broker_type,
+            display_name=display_name or (org_name if organization else user.get_full_name()),
+            registration_number=validated_data.get("registration_number", ""),
+            license_number=license_number,
+            license_expiry_date=validated_data.get("license_expiry_date"),
+            email=user.email,
+            phone=user.phone,
+            address=validated_data.get("address", ""),
+            country=validated_data.get("country", "") or "Kenya",
+            county=validated_data.get("county", ""),
+        )
+        token = EmailVerificationToken.objects.create(
+            user=user, expires_at=timezone.now() + timezone.timedelta(days=3)
+        )
+        log_action(user, "BROKER_PROFILE_CREATED", entity=profile)
+        return user, profile, token
+
+
 class LoginSerializer(serializers.Serializer):
     email = serializers.EmailField()
     password = serializers.CharField(write_only=True)

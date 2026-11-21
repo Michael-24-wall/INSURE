@@ -36,6 +36,7 @@ from .models import (
 )
 from .serializers import (
     AdminUserUpdateSerializer,
+    BrokerRegisterSerializer,
     CustomerKycReviewSerializer,
     CustomerKycSubmitSerializer,
     CustomerRegisterSerializer,
@@ -132,6 +133,37 @@ class DealerRegisterView(APIView):
         transaction.on_commit(lambda: safe_enqueue(send_verification_email, user.id, str(vt.token)))
         body = _register_response(user, vt)
         body["organization"] = {"id": str(org.id), "name": org.name, "type": org.organization_type, "status": org.status}
+class BrokerRegisterView(APIView):
+    permission_classes = [AllowAny]
+    throttle_classes = [AuthThrottle]
+
+    @transaction.atomic
+    def post(self, request):
+        serializer = BrokerRegisterSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        user, profile, vt = serializer.save()
+        notify(
+            user,
+            "Broker account submitted",
+            "Your broker profile is pending verification and insurer appointments are separate.",
+            "broker",
+            "/broker",
+        )
+        transaction.on_commit(lambda: safe_enqueue(send_verification_email, user.id, str(vt.token)))
+        body = _register_response(user, vt)
+        body["broker_profile"] = {
+            "id": str(profile.id),
+            "broker_number": profile.broker_number,
+            "status": profile.status,
+            "broker_type": profile.broker_type,
+        }
+        if profile.organization_id:
+            body["organization"] = {
+                "id": str(profile.organization_id),
+                "name": profile.organization.name,
+                "type": profile.organization.organization_type,
+                "status": profile.organization.status,
+            }
         return Response(body, status=status.HTTP_201_CREATED)
 
 

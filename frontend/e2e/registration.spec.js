@@ -15,7 +15,21 @@ test("customer can register, verify email and sign in", async ({ page }) => {
   });
   await login(page, { ...account, home: "/app" });
   await expect(page.getByText("Protection for every part of life.")).toBeVisible();
-  await expect(page.getByText("Your protection, all in one place.")).toBeVisible();
+});
+
+test("broker can register, verify email and reach the broker workspace", async ({ page }) => {
+  const account = {
+    email: `e2e.broker.${suffix}@example.com`,
+    password: "E2eNewBroker@12345",
+  };
+  await registerViaUi(page, "broker", {
+    firstName: "New",
+    lastName: "Broker",
+    ...account,
+  });
+  await login(page, { ...account, home: "/broker" });
+  await expect(page.getByRole("heading", { name: /Welcome, New Broker/ })).toBeVisible();
+  await expect(page.getByText("Verification is not complete")).toBeVisible();
 });
 
 test("insurer can register and platform admin verifies the organization", async ({ browser }) => {

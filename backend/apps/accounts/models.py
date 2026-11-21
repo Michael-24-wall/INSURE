@@ -43,6 +43,7 @@ class User(AbstractUser):
         DEALER_ADMIN = "dealer_admin", "Dealership Administrator"
         DEALER_STAFF = "dealer_staff", "Dealership Staff"
         AGENT = "agent", "Insurance Agent"
+        BROKER = "broker", "Insurance Broker"
         INSPECTOR = "inspector", "Vehicle Inspector"
         CLAIMS_OFFICER = "claims_officer", "Claims Officer"
         ADMIN = "admin", "Platform Administrator"

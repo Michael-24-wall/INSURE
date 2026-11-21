@@ -52,6 +52,7 @@ const customerNav = [
 const providerNav = [
   { to: "/provider", label: "Overview", icon: LayoutDashboard, end: true },
   { to: "/provider/workforce", label: "Workforce", icon: Users, permission: "workforce" },
+  { to: "/provider/brokers", label: "Brokers", icon: ShieldCheck, permission: "brokers" },
   { to: "/provider/onboarding", label: "Verification", icon: ShieldCheck, permission: "onboarding" },
   { to: "/provider/products", label: "Products", icon: Package, permission: "products" },
   { to: "/provider/deals", label: "Deals", icon: Tag, permission: "deals" },
@@ -61,6 +62,12 @@ const dealerNav = [
   { to: "/dealer", label: "Business network", icon: Network, end: true },
   { to: "/dealer/quotes", label: "Quotations", icon: FileSearch },
   { to: "/dealer/applications", label: "Applications", icon: ClipboardList },
+];
+const brokerNav = [
+  { to: "/broker", label: "Overview", icon: LayoutDashboard, end: true },
+  { to: "/broker/applications", label: "Insurer applications", icon: FileSearch },
+  { to: "/broker/appointments", label: "Appointments", icon: ShieldCheck },
+  { to: "/broker/documents", label: "Documents", icon: ScrollText },
 ];
 
 const inspectorNav = [
@@ -99,6 +106,7 @@ function navForRole(role, memberships = []) {
     return providerNav.filter((item) => !item.permission || permissions.includes(item.permission));
   }
   if (["dealer_admin", "dealer_staff"].includes(role)) return dealerNav;
+  if (role === "broker") return brokerNav;
   if (role === "inspector") return inspectorNav;
   if (role === "claims_officer") return claimsNav;
   if (["admin", "super_admin"].includes(role)) return adminNav;
@@ -140,6 +148,7 @@ const pageTitles = {
   "/app/payments": "Payments",
   "/provider": "Provider overview",
   "/provider/workforce": "Workforce & permissions",
+  "/provider/brokers": "Broker network",
   "/provider/onboarding": "Insurer verification",
   "/provider/products": "Products",
   "/provider/deals": "Product deals",
@@ -162,6 +171,10 @@ const pageTitles = {
   "/agent": "Agent overview",
   "/agent/policies": "Policies",
   "/agent/commissions": "Commissions",
+  "/broker": "Broker overview",
+  "/broker/applications": "Insurer applications",
+  "/broker/appointments": "Appointments",
+  "/broker/documents": "Broker documents",
   "/dealer": "Business network",
   "/dealer/quotes": "Quotations",
   "/dealer/applications": "Applications",

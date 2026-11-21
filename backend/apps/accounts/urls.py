@@ -3,6 +3,7 @@ from rest_framework.routers import DefaultRouter
 from rest_framework_simplejwt.views import TokenRefreshView
 
 from .views import (
+    BrokerRegisterView,
     CustomerKycView,
     CustomerRegisterView,
     DealerRegisterView,
@@ -28,6 +29,7 @@ urlpatterns = [
     path("register/customer/", CustomerRegisterView.as_view(), name="register-customer"),
     path("register/provider/", ProviderRegisterView.as_view(), name="register-provider"),
     path("register/dealer/", DealerRegisterView.as_view(), name="register-dealer"),
+    path("register/broker/", BrokerRegisterView.as_view(), name="register-broker"),
     path("login/", LoginView.as_view(), name="login"),
     path("logout/", LogoutView.as_view(), name="logout"),
     path("token/refresh/", TokenRefreshView.as_view(), name="token-refresh"),

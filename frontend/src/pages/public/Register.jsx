@@ -1,9 +1,9 @@
 import { useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { Building2, CheckCircle2, UserRound } from "lucide-react";
+import { Building2, CheckCircle2, ShieldCheck, UserRound } from "lucide-react";
 import api, { getErrorMessage } from "../../api/client";
 import AuthLayout from "./AuthLayout";
-import { Alert, Button, Input, Modal, Textarea } from "../../components/ui";
+import { Alert, Button, Input, Modal, Select, Textarea } from "../../components/ui";
 import { useToast } from "../../context/ToastContext";
 
 const emptyForm = {
@@ -24,11 +24,15 @@ const emptyForm = {
   country: "",
   county: "",
   description: "",
+  broker_type: "individual",
+  license_number: "",
+  license_expiry_date: "",
 };
 
 export default function Register() {
   const [searchParams] = useSearchParams();
-  const [type, setType] = useState(searchParams.get("type") === "provider" ? "provider" : "customer");
+  const accountType = searchParams.get("type");
+  const [type, setType] = useState(["provider", "dealer", "broker"].includes(accountType) ? accountType : "customer");
   const [form, setForm] = useState(emptyForm);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
@@ -48,9 +52,15 @@ export default function Register() {
     setError("");
     setLoading(true);
     try {
-      const endpoint = type === "provider" ? "/auth/register/provider/" : type === "dealer" ? "/auth/register/dealer/" : "/auth/register/customer/";
+      const endpoint = type === "provider" ? "/auth/register/provider/" : type === "dealer" ? "/auth/register/dealer/" : type === "broker" ? "/auth/register/broker/" : "/auth/register/customer/";
       const payload = { ...form };
       if (type === "customer") {
+        ["organization_name", "trading_name", "registration_number", "tax_id", "organization_email", "organization_phone", "website", "address", "country", "county", "description", "position", "broker_type", "license_number", "license_expiry_date"].forEach((field) => delete payload[field]);
+      }
+      if (type === "broker") {
+        ["trading_name", "tax_id", "organization_email", "organization_phone", "website", "description", "position"].forEach((field) => delete payload[field]);
+        if (payload.broker_type === "individual") delete payload.organization_name;
+        if (!payload.license_expiry_date) delete payload.license_expiry_date;
         ["organization_name", "trading_name", "registration_number", "tax_id", "organization_email", "organization_phone", "website", "address", "country", "county", "description", "position"].forEach((field) => delete payload[field]);
       }
       const { data } = await api.post(endpoint, payload);
@@ -81,9 +91,9 @@ export default function Register() {
     <AuthLayout
       eyebrow="Create an account"
       title="Start your insurance journey"
-      description="Choose a customer or provider account. Provider organizations are reviewed before going live."
+      description="Choose a customer, insurer, dealership or broker account. Business accounts are reviewed before going live."
     >
-      <div className="grid grid-cols-3 gap-2 rounded-2xl bg-ink-100/70 p-1.5">
+      <div className="grid grid-cols-2 gap-2 rounded-2xl bg-ink-100/70 p-1.5 sm:grid-cols-4">
         <button
           type="button"
           onClick={() => { setType("customer"); setError(""); }}
@@ -104,6 +114,13 @@ export default function Register() {
           className={`flex items-center justify-center gap-2 rounded-xl px-2 py-2.5 text-sm font-semibold transition ${type === "dealer" ? "bg-white text-ink-950 shadow-sm" : "text-ink-500 hover:text-ink-800"}`}
         >
           <Building2 className="h-4 w-4" /> Dealership
+        </button>
+        <button
+          type="button"
+          onClick={() => { setType("broker"); setError(""); }}
+          className={`flex items-center justify-center gap-2 rounded-xl px-2 py-2.5 text-sm font-semibold transition ${type === "broker" ? "bg-white text-ink-950 shadow-sm" : "text-ink-500 hover:text-ink-800"}`}
+        >
+          <ShieldCheck className="h-4 w-4" /> Broker
         </button>
       </div>
 
@@ -144,13 +161,45 @@ export default function Register() {
           </div>
         )}
 
+        {type === "broker" && (
+          <div className="space-y-4 rounded-2xl border border-ink-100 bg-white p-4">
+            <div className="flex items-center gap-2">
+              <ShieldCheck className="h-4 w-4 text-brand-600" />
+              <p className="text-xs font-bold uppercase tracking-[0.1em] text-ink-500">Broker details</p>
+            </div>
+            <Select
+              label="Broker account type"
+              value={form.broker_type}
+              onChange={(event) => update("broker_type", event.target.value)}
+              options={[
+                { value: "individual", label: "Individual broker" },
+                { value: "agency", label: "Brokerage agency" },
+              ]}
+            />
+            {form.broker_type === "agency" && (
+              <Input label="Registered brokerage name" required value={form.organization_name} onChange={(event) => update("organization_name", event.target.value)} />
+            )}
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Input label="Licence number" required value={form.license_number} onChange={(event) => update("license_number", event.target.value)} />
+              <Input label="Licence expiry date" type="date" value={form.license_expiry_date} onChange={(event) => update("license_expiry_date", event.target.value)} />
+            </div>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Input label="Country" value={form.country} onChange={(event) => update("country", event.target.value)} placeholder="Kenya" />
+              <Input label="County / region" value={form.county} onChange={(event) => update("county", event.target.value)} />
+            </div>
+            <Textarea label="Business address" value={form.address} onChange={(event) => update("address", event.target.value)} className="min-h-[80px]" />
+            <p className="text-[11px] leading-relaxed text-ink-500">
+              Broker verification and each insurer appointment are reviewed separately. Registration alone does not grant selling authority.
+            </p>
+          </div>
+        )}
         <label className="flex items-start gap-2.5 text-xs leading-relaxed text-ink-500">
           <input type="checkbox" required className="mt-0.5 h-4 w-4 rounded border-ink-300 text-brand-600 focus:ring-brand-500" />
           <span>I agree to the platform terms and confirm that the information provided is accurate.</span>
         </label>
 
         <Button type="submit" className="w-full" size="lg" loading={loading}>
-          Create {type === "provider" ? "provider" : type === "dealer" ? "dealership" : "customer"} account
+          Create {type === "provider" ? "provider" : type === "dealer" ? "dealership" : type === "broker" ? "broker" : "customer"} account
         </Button>
       </form>
 
@@ -165,7 +214,7 @@ export default function Register() {
           if (verified) navigate("/login");
         }}
         title={verified ? "Email verified" : "Account created"}
-        description={type === "provider" || type === "dealer" ? "Your organization has been submitted for verification." : "One small step to activate your account."}
+        description={type === "provider" || type === "dealer" ? "Your organization has been submitted for verification." : type === "broker" ? "Your broker profile is pending verification. Insurer appointments are separate." : "One small step to activate your account."}
         footer={
           verified ? (
             <Button onClick={() => navigate("/login")}>Continue to sign in</Button>
@@ -185,6 +234,9 @@ export default function Register() {
               <p className="mt-1 text-brand-800/80">{result?.message}</p>
               {(type === "provider" || type === "dealer") && result?.organization && (
                 <p className="mt-2 text-xs">Organization: <span className="font-semibold">{result.organization.name}</span> · Status: {result.organization.status}</p>
+              )}
+              {type === "broker" && result?.broker_profile && (
+                <p className="mt-2 text-xs">Broker number: <span className="font-semibold">{result.broker_profile.broker_number}</span> · Status: {result.broker_profile.status}</p>
               )}
             </div>
           </div>
