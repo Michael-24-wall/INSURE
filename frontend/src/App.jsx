@@ -10,6 +10,10 @@ import PublicCategory from "./pages/public/Category";
 import PublicProductDetail from "./pages/public/ProductDetail";
 import PublicInsurers from "./pages/public/Insurers";
 import PublicInsurerDetail from "./pages/public/InsurerDetail";
+import CatalogHome from "./pages/public/CatalogHome";
+import CatalogCategory from "./pages/public/CatalogCategory";
+import CatalogProductDetail from "./pages/public/CatalogProductDetail";
+import CatalogCompare from "./pages/public/CatalogCompare";
 import Login from "./pages/public/Login";
 import Register from "./pages/public/Register";
 import ForgotPassword from "./pages/public/ForgotPassword";
@@ -30,6 +34,7 @@ import CRMCustomers from "./pages/provider/CRMCustomers";
 import TeamWorkload from "./pages/provider/TeamWorkload";
 import CRMApplicationDetail from "./pages/provider/CRMApplicationDetail";
 import Products from "./pages/provider/Products";
+import CatalogProducts from "./pages/provider/CatalogProducts";
 import ProviderOnboarding from "./pages/provider/Onboarding";
 import ProviderDeals from "./pages/provider/Deals";
 import ProviderSettings from "./pages/provider/ProviderSettings";
@@ -50,6 +55,7 @@ import AdminUsers from "./pages/admin/Users";
 import AdminOrganizations from "./pages/admin/Organizations";
 import AdminVerification from "./pages/admin/Verification";
 import AdminProductModeration from "./pages/admin/ProductModeration";
+import AdminCatalog from "./pages/admin/CatalogAdmin";
 import AdminDealModeration from "./pages/admin/DealModeration";
 import AdminAttribution from "./pages/admin/Attribution";
 import AuditLog from "./pages/admin/AuditLog";
@@ -88,6 +94,10 @@ export default function App() {
 
       <Route element={<PublicLayout />}>
         <Route path="/marketplace" element={<PublicMarketplace />} />
+        <Route path="/marketplace/catalog" element={<CatalogHome />} />
+        <Route path="/marketplace/catalog/category/:code" element={<CatalogCategory />} />
+        <Route path="/marketplace/catalog/product/:id" element={<CatalogProductDetail />} />
+        <Route path="/marketplace/catalog/compare" element={<CatalogCompare />} />
         <Route path="/marketplace/insurers" element={<PublicInsurers />} />
         <Route path="/marketplace/insurer/:slug" element={<PublicInsurerDetail />} />
         <Route path="/marketplace/product/:id" element={<PublicProductDetail />} />
@@ -138,6 +148,7 @@ export default function App() {
             <Route path="/provider/brokers" element={<ProviderBrokerManagement />} />
             <Route path="/provider/onboarding" element={<ProviderOnboarding />} />
             <Route path="/provider/products" element={<Products />} />
+            <Route path="/provider/catalog/products" element={<CatalogProducts />} />
             <Route path="/provider/deals" element={<ProviderDeals />} />
             <Route path="/provider/quotes" element={<Quotations />} />
             <Route path="/provider/quotes/:id" element={<QuotationDetail />} />
@@ -192,6 +203,7 @@ export default function App() {
             <Route path="/admin/organizations" element={<AdminOrganizations />} />
             <Route path="/admin/verification" element={<AdminVerification />} />
             <Route path="/admin/products" element={<AdminProductModeration />} />
+            <Route path="/admin/catalog" element={<AdminCatalog />} />
             <Route path="/admin/deals" element={<AdminDealModeration />} />
             <Route path="/admin/attribution" element={<AdminAttribution />} />
             <Route path="/admin/audit" element={<AuditLog />} />

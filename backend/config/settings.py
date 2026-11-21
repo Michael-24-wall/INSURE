@@ -75,6 +75,7 @@ INSTALLED_APPS = [
     "apps.business_network",
     "apps.vehicles",
     "apps.insurance",
+    "apps.product_catalog",
     "apps.inspections",
     "apps.claims",
     "apps.payments",

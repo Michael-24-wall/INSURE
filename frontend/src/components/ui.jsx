@@ -170,6 +170,7 @@ const toneClasses = {
 const statusTones = {
   active: "green",
   approved: "green",
+  published: "green",
   succeeded: "green",
   completed: "green",
   verified: "green",
@@ -185,6 +186,7 @@ const statusTones = {
   scheduled: "amber",
   requested: "amber",
   more_info: "amber",
+  information_required: "amber",
   info_required: "amber",
   inspection_scheduled: "amber",
   assessment: "amber",
