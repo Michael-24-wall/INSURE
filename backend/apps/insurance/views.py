@@ -1134,12 +1134,26 @@ class ApplicationViewSet(viewsets.ModelViewSet):
             changes={"dealership": str(qreq.dealership_id)},
         )
         self._record_analytics(request, application, "application_submitted")
+        self._crm_status_change(application, "", request.user, source="dealer_application")
         return Response(ApplicationSerializer(application).data, status=status.HTTP_201_CREATED)
 
     def _notify_insurer(self, application, title, message):
         org = application.quotation.insurer.organization
         for u in org_members(org):
             notify(u, title, message, "application", f"/provider/applications/{application.id}")
+
+    def _crm_status_change(self, application, from_status, actor, reason="", source="application_workflow"):
+        from apps.insurer_crm.services import record_status_change
+
+        return record_status_change(
+            application,
+            from_status,
+            application.status,
+            actor,
+            reason=reason,
+            source=source,
+        )
+
     def _record_analytics(self, request, application, event_type):
         product = application.quotation.product
         insurer = application.quotation.insurer
@@ -1170,9 +1184,11 @@ class ApplicationViewSet(viewsets.ModelViewSet):
             raise ValidationError("Only draft applications can be submitted.")
         if app.quotation.valid_until < timezone.now():
             raise ValidationError("The underlying quotation has expired.")
+        from_status = app.status
         app.status = Application.Status.SUBMITTED
         app.submitted_at = timezone.now()
         app.save(update_fields=["status", "submitted_at"])
+        self._crm_status_change(app, from_status, request.user, source="application_submit")
         self._notify_insurer(
             app,
             "New insurance application",
@@ -1189,8 +1205,10 @@ class ApplicationViewSet(viewsets.ModelViewSet):
             raise PermissionDenied("Only the applicant can withdraw.")
         if app.status in {Application.Status.POLICY_ISSUED, Application.Status.REJECTED}:
             raise ValidationError("This application can no longer be withdrawn.")
+        from_status = app.status
         app.status = Application.Status.WITHDRAWN
         app.save(update_fields=["status"])
+        self._crm_status_change(app, from_status, request.user, source="application_withdraw")
         log_action(request.user, "application.withdrawn", app)
         return Response(ApplicationSerializer(app).data)
 
@@ -1211,10 +1229,12 @@ class ApplicationViewSet(viewsets.ModelViewSet):
         self._provider_action(request, app)
         if app.status not in {Application.Status.SUBMITTED, Application.Status.MORE_INFO}:
             raise ValidationError("Application is not awaiting review.")
+        from_status = app.status
         app.status = Application.Status.UNDER_REVIEW
         app.reviewed_by = request.user
         app.reviewed_at = timezone.now()
         app.save(update_fields=["status", "reviewed_by", "reviewed_at"])
+        self._crm_status_change(app, from_status, request.user, source="start_review")
         notify(app.customer, "Application under review", f"{app.application_number} is being reviewed.", "application")
         log_action(request.user, "application.review_started", app)
         return Response(ApplicationSerializer(app).data)
@@ -1228,11 +1248,13 @@ class ApplicationViewSet(viewsets.ModelViewSet):
             raise ValidationError({"notes": "Describe the information required."})
         if app.status not in {Application.Status.SUBMITTED, Application.Status.UNDER_REVIEW, Application.Status.MORE_INFO}:
             raise ValidationError("Information can no longer be requested on this application.")
+        from_status = app.status
         app.status = Application.Status.MORE_INFO
         app.review_notes = notes
         app.reviewed_by = request.user
         app.reviewed_at = timezone.now()
         app.save(update_fields=["status", "review_notes", "reviewed_by", "reviewed_at"])
+        self._crm_status_change(app, from_status, request.user, reason=notes, source="request_info")
         notify(app.customer, "More information required", notes, "application")
         log_action(request.user, "application.info_requested", app, changes={"notes": notes})
         return Response(ApplicationSerializer(app).data)
@@ -1243,11 +1265,13 @@ class ApplicationViewSet(viewsets.ModelViewSet):
         self._provider_action(request, app)
         if app.status not in {Application.Status.SUBMITTED, Application.Status.UNDER_REVIEW, Application.Status.MORE_INFO}:
             raise ValidationError("Application cannot be approved in its current state.")
+        from_status = app.status
         app.status = Application.Status.APPROVED
         app.reviewed_by = request.user
         app.reviewed_at = timezone.now()
         app.review_notes = request.data.get("notes", app.review_notes)
         app.save(update_fields=["status", "reviewed_by", "reviewed_at", "review_notes"])
+        self._crm_status_change(app, from_status, request.user, reason=app.review_notes, source="approve")
         notify(app.customer, "Application approved", f"{app.application_number} has been approved. Complete payment to receive your policy.", "application")
         log_action(request.user, "application.approved", app, changes={"notes": app.review_notes})
         return Response(ApplicationSerializer(app).data)
@@ -1266,11 +1290,13 @@ class ApplicationViewSet(viewsets.ModelViewSet):
             Application.Status.APPROVED,
         }:
             raise ValidationError("This application can no longer be rejected.")
+        from_status = app.status
         app.status = Application.Status.REJECTED
         app.reviewed_by = request.user
         app.reviewed_at = timezone.now()
         app.review_notes = reason
         app.save(update_fields=["status", "reviewed_by", "reviewed_at", "review_notes"])
+        self._crm_status_change(app, from_status, request.user, reason=reason, source="reject")
         notify(app.customer, "Application rejected", reason, "application", f"/app/applications/{app.id}")
         log_action(request.user, "application.rejected", app, changes={"reason": reason})
         return Response(ApplicationSerializer(app).data)
@@ -1298,10 +1324,13 @@ class ApplicationViewSet(viewsets.ModelViewSet):
                 raise ValidationError("The policyholder's identity (KYC) must be verified before the policy can be issued.")
         serializer = PolicyIssueSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
+        from_status = app.status
         try:
             policy = issue_policy(app, request.user, **serializer.validated_data)
         except ValueError as exc:
             raise ValidationError(str(exc))
+        app.refresh_from_db(fields=["status", "reviewed_by"])
+        self._crm_status_change(app, from_status, request.user, source="issue_policy")
         notify(
             app.customer,
             "Policy issued",

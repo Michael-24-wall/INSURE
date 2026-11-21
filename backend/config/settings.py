@@ -71,6 +71,7 @@ INSTALLED_APPS = [
     "apps.organizations",
     "apps.broker_network",
     "apps.customer_attribution",
+    "apps.insurer_crm",
     "apps.business_network",
     "apps.vehicles",
     "apps.insurance",

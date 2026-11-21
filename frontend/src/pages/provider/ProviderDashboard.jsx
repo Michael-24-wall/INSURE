@@ -76,6 +76,7 @@ export default function ProviderDashboard() {
         text="Products, quote requests, applications, claims and collections across your organization."
         actions={
           <>
+            <Link to="/provider/crm"><Button variant="secondary" icon={ClipboardList}>CRM overview</Button></Link>
             <Link to="/provider/quotes"><Button variant="secondary" icon={FileSearch}>Quote requests</Button></Link>
             <Link to="/provider/products"><Button icon={Package}>Manage products</Button></Link>
             {canViewWorkforce && <Link to="/provider/workforce"><Button variant="secondary" icon={Users}>Workforce</Button></Link>}

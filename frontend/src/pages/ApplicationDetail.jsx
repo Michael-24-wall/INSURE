@@ -151,6 +151,7 @@ export default function ApplicationDetail() {
         </div>
         <div className="flex flex-wrap gap-2">
           {actions.map((item) => <Button key={item.key} variant={item.tone} onClick={() => run(item.key)}>{item.label}</Button>)}
+          {!isProvider && !isDealer && <Link to={`/app/applications/${id}/journey`}><Button variant="secondary">Track progress</Button></Link>}
           {app.policy_id && !isDealer && <Link to={`${isProvider ? "/provider" : "/app"}/policies/${app.policy_id}`}><Button variant="brand" icon={ShieldCheck}>View policy</Button></Link>}
         </div>
       </div>

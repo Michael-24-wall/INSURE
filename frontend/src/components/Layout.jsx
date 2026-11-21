@@ -54,6 +54,10 @@ const customerNav = [
 
 const providerNav = [
   { to: "/provider", label: "Overview", icon: LayoutDashboard, end: true },
+  { to: "/provider/crm", label: "CRM overview", icon: Gauge, permission: "applications" },
+  { to: "/provider/crm/work-queue", label: "CRM work queue", icon: ClipboardList, permission: "applications" },
+  { to: "/provider/crm/customers", label: "CRM customers", icon: UserRound, permission: "applications" },
+  { to: "/provider/crm/team", label: "CRM team workload", icon: Users, permission: "team" },
   { to: "/provider/workforce", label: "Workforce", icon: Users, permission: "workforce" },
   { to: "/provider/brokers", label: "Brokers", icon: ShieldCheck, permission: "brokers" },
   { to: "/provider/onboarding", label: "Verification", icon: ShieldCheck, permission: "onboarding" },
@@ -136,6 +140,7 @@ const detailTitles = [
 
 function titleFor(pathname) {
   if (pageTitles[pathname]) return pageTitles[pathname];
+  if (pathname.startsWith("/app/applications/") && pathname.endsWith("/journey")) return "Application progress";
   for (const [prefix, title] of detailTitles) {
     if (pathname.startsWith(prefix)) return title;
   }
@@ -153,6 +158,10 @@ const pageTitles = {
   "/app/payments": "Payments",
   "/app/attribution": "Broker attribution",
   "/provider": "Provider overview",
+  "/provider/crm": "Insurer CRM",
+  "/provider/crm/work-queue": "Application work queue",
+  "/provider/crm/customers": "CRM customers",
+  "/provider/crm/team": "CRM team workload",
   "/provider/workforce": "Workforce & permissions",
   "/provider/brokers": "Broker network",
   "/provider/onboarding": "Insurer verification",

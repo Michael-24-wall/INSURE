@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import {
   ArrowRight,
   Car,
+  ClipboardList,
   FileSearch,
   Layers3,
   ShieldCheck,
@@ -137,6 +138,33 @@ export default function CustomerDashboard() {
               </div>
             </div>
           )}
+
+          <div className="mt-7">
+            <SectionTitle title="Application progress" description="Track underwriting, documents and decisions in real time." action={<Link to="/app/applications" className="text-xs font-bold text-brand-700 hover:underline">All applications</Link>} />
+            <div className="surface overflow-hidden">
+              {applicationRows.length ? (
+                <div className="divide-y divide-ink-100">
+                  {applicationRows.slice(0, 4).map((app) => (
+                    <Link key={app.id} to={`/app/applications/${app.id}/journey`} className="flex flex-col gap-2 p-4 transition hover:bg-ink-50/60 sm:flex-row sm:items-center sm:justify-between">
+                      <div className="flex items-center gap-3">
+                        <span className="grid h-9 w-9 place-items-center rounded-xl bg-brand-50 text-brand-700"><ClipboardList className="h-4 w-4" /></span>
+                        <div>
+                          <p className="text-sm font-bold text-ink-900">{app.application_number}</p>
+                          <p className="text-xs text-ink-500">{app.insurer_name} · {formatCurrency(app.premium)}</p>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-3">
+                        <span className="text-xs font-bold text-brand-700">Track progress</span>
+                        <StatusBadge status={app.status} />
+                      </div>
+                    </Link>
+                  ))}
+                </div>
+              ) : (
+                <p className="p-6 text-sm text-ink-500">No applications yet. Your underwriting progress will appear here.</p>
+              )}
+            </div>
+          </div>
 
           {payable.length > 0 && (
             <div className="mt-7">

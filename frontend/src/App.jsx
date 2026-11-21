@@ -18,11 +18,17 @@ import VerifyEmail from "./pages/public/VerifyEmail";
 import NotFound from "./pages/public/NotFound";
 
 import CustomerDashboard from "./pages/customer/CustomerDashboard";
+import ApplicationJourney from "./pages/customer/ApplicationJourney";
 import CustomerAttribution from "./pages/customer/CustomerAttribution";
 import Vehicles from "./pages/customer/Vehicles";
 import VehicleDetail from "./pages/customer/VehicleDetail";
 import Marketplace from "./pages/customer/Marketplace";
 import ProviderDashboard from "./pages/provider/ProviderDashboard";
+import CRMDashboard from "./pages/provider/CRMDashboard";
+import WorkQueue from "./pages/provider/WorkQueue";
+import CRMCustomers from "./pages/provider/CRMCustomers";
+import TeamWorkload from "./pages/provider/TeamWorkload";
+import CRMApplicationDetail from "./pages/provider/CRMApplicationDetail";
 import Products from "./pages/provider/Products";
 import ProviderOnboarding from "./pages/provider/Onboarding";
 import ProviderDeals from "./pages/provider/Deals";
@@ -108,6 +114,7 @@ export default function App() {
             <Route path="/app/quotes" element={<Quotations />} />
             <Route path="/app/quotes/:id" element={<QuotationDetail />} />
             <Route path="/app/applications" element={<Applications />} />
+            <Route path="/app/applications/:id/journey" element={<ApplicationJourney />} />
             <Route path="/app/applications/:id" element={<ApplicationDetail />} />
             <Route path="/app/policies" element={<Policies />} />
             <Route path="/app/policies/:id" element={<PolicyDetail />} />
@@ -119,6 +126,11 @@ export default function App() {
 
           <Route element={<ProtectedRoute roles={PROVIDER} />}>
             <Route path="/provider" element={<ProviderDashboard />} />
+            <Route path="/provider/crm" element={<CRMDashboard />} />
+            <Route path="/provider/crm/work-queue" element={<WorkQueue />} />
+            <Route path="/provider/crm/customers" element={<CRMCustomers />} />
+            <Route path="/provider/crm/team" element={<TeamWorkload />} />
+            <Route path="/provider/crm/applications/:id" element={<CRMApplicationDetail />} />
             <Route path="/provider/network" element={<ProviderBusinessNetwork />} />
             <Route path="/provider/workforce" element={<Workforce />} />
             <Route path="/provider/brokers" element={<ProviderBrokerManagement />} />
