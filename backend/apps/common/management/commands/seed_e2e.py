@@ -11,7 +11,9 @@ from apps.business_network.models import DealerBranch, DealerVehicle
 from apps.business_network.services import create_partnership_request
 from apps.insurance.models import (
     Application,
+    InsuranceCategory,
     Insurer,
+    InsurerCategoryAuthorisation,
     Product,
     QuotationRequest,
 )
@@ -89,8 +91,19 @@ class Command(BaseCommand):
             license_number="E2E-IRA-001",
             description="Isolated insurer used by the browser E2E suite.",
         )
+        motor, _ = InsuranceCategory.objects.get_or_create(
+            slug="motor",
+            defaults={"name": "Motor", "display_order": 1, "is_live": True},
+        )
+        InsurerCategoryAuthorisation.objects.update_or_create(
+            insurer=insurer,
+            category=motor,
+            defaults={"status": InsurerCategoryAuthorisation.Status.APPROVED},
+        )
         product = Product.objects.create(
             insurer=insurer,
+            line=motor,
+            status=Product.Status.PUBLISHED,
             name="E2E Comprehensive Cover",
             code="E2E-COMP",
             category=Product.Category.COMPREHENSIVE,

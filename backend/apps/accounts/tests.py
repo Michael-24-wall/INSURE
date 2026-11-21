@@ -1,5 +1,6 @@
 import pyotp
-from django.test import TestCase
+from django.core import mail
+from django.test import TestCase, override_settings
 from django.utils import timezone
 
 from apps.accounts.models import EmailVerificationToken, PasswordResetToken, User
@@ -127,6 +128,70 @@ class AuthFlowTests(TestCase):
         self.assertEqual(resp.status_code, 200)
         user.refresh_from_db()
         self.assertTrue(user.check_password("ResetStrong@12345"))
+
+
+@override_settings(
+    EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend",
+    ENABLE_SECURITY_ALERTS=True,
+    SUPPORT_EMAIL="support@example.test",
+    FRONTEND_URL="http://frontend.test",
+)
+class AuthEmailTests(TestCase):
+    def test_registration_sends_verification_link(self):
+        with self.captureOnCommitCallbacks(execute=True):
+            resp = self.client.post(
+                "/api/v1/auth/register/customer/",
+                {
+                    "email": "verify.new@example.com",
+                    "password": "Strong@12345",
+                    "first_name": "Verify",
+                    "last_name": "User",
+                },
+                content_type="application/json",
+            )
+        self.assertEqual(resp.status_code, 201, resp.content)
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(mail.outbox[0].to, ["verify.new@example.com"])
+        self.assertIn("http://frontend.test/verify-email?token=", mail.outbox[0].body)
+        self.assertIn("support@example.test", mail.outbox[0].body)
+
+    def test_password_change_sends_security_alert(self):
+        user = make_user("pwd.alert@example.com")
+        client = auth_client(user)
+        with self.captureOnCommitCallbacks(execute=True):
+            resp = client.post(
+                "/api/v1/auth/password/change/",
+                {"current_password": DEFAULT_PASSWORD, "new_password": "NewStrong@12345"},
+                content_type="application/json",
+            )
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(mail.outbox[0].to, [user.email])
+        self.assertIn("password", mail.outbox[0].subject.lower())
+        self.assertIn("http://frontend.test/forgot-password", mail.outbox[0].body)
+
+    def test_password_reset_sends_link_and_change_alert(self):
+        user = make_user("reset.alert@example.com")
+        with self.captureOnCommitCallbacks(execute=True):
+            resp = self.client.post(
+                "/api/v1/auth/password/reset/", {"email": user.email}, content_type="application/json"
+            )
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertIn("http://frontend.test/reset-password?token=", mail.outbox[0].body)
+        token = PasswordResetToken.objects.filter(user=user).latest("created_at")
+
+        mail.outbox.clear()
+        with self.captureOnCommitCallbacks(execute=True):
+            resp = self.client.post(
+                "/api/v1/auth/password/reset/confirm/",
+                {"token": str(token.token), "new_password": "ResetStrong@12345"},
+                content_type="application/json",
+            )
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(mail.outbox[0].to, [user.email])
+        self.assertIn("password", mail.outbox[0].subject.lower())
 
 
 class UserPermissionTests(TestCase):

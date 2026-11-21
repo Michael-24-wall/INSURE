@@ -18,9 +18,13 @@ from rest_framework.views import APIView
 
 from apps.common.models import is_platform_admin
 from apps.common.permissions import IsPlatformAdmin
-from apps.common.utils import safe_enqueue
+from apps.common.utils import client_ip, safe_enqueue
 from apps.notifications.services import notify
-from apps.notifications.tasks import send_password_reset_email, send_verification_email
+from apps.notifications.tasks import (
+    send_password_changed_email,
+    send_password_reset_email,
+    send_verification_email,
+)
 
 from .models import (
     AgentProfile,
@@ -242,6 +246,9 @@ class PasswordChangeView(APIView):
         request.user.set_password(serializer.validated_data["new_password"])
         request.user.token_version += 1
         request.user.save()
+        user_id = request.user.id
+        ip = client_ip(request) or ""
+        transaction.on_commit(lambda: safe_enqueue(send_password_changed_email, user_id, ip))
         return Response({"detail": "Password changed. Please log in again."})
 
 
@@ -284,6 +291,9 @@ class PasswordResetConfirmView(APIView):
         token.user.save()
         token.used_at = timezone.now()
         token.save(update_fields=["used_at"])
+        user_id = token.user_id
+        ip = client_ip(request) or ""
+        transaction.on_commit(lambda: safe_enqueue(send_password_changed_email, user_id, ip))
         return Response({"detail": "Password reset successfully."})
 
 

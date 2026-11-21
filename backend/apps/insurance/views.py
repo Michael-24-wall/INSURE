@@ -13,23 +13,62 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
 from apps.accounts.models import User
+from apps.analytics.services import record_marketplace_event
 from apps.audit.services import log_action
 from apps.common.models import is_platform_admin, user_org_ids
+from apps.common.permissions import IsPlatformAdmin
 from apps.common.scoping import user_insurer_ids
 from apps.common.utils import generate_reference
 from apps.notifications.services import notify, notify_many
 from apps.organizations.models import Membership, Organization
 from apps.organizations.permissions import has_insurer_permission, has_org_permission
 
-from .models import Application, CoverageOption, Insurer, Policy, Product, Quotation, QuotationRequest
+from .lifecycle import (
+    approve_deal,
+    approve_product,
+    expire_deal,
+    expire_product,
+    mark_deal_changed,
+    publish_deal,
+    publish_product,
+    record_product_version,
+    refresh_compliance,
+    reject_deal,
+    reject_product,
+    request_info_deal,
+    request_info_product,
+    start_review_deal,
+    submit_deal,
+    submit_product,
+    suspend_deal,
+    suspend_product,
+    withdraw_deal,
+)
+from .marketplace import published_products
+from .models import (
+    Application,
+    CategoryInterest,
+    CoverageOption,
+    InsuranceCategory,
+    Insurer,
+    Policy,
+    Product,
+    ProductDeal,
+    ProductVersion,
+    Quotation,
+    QuotationRequest,
+)
 from .serializers import (
     AgentApplicationCreateSerializer,
     ApplicationSerializer,
+    CategoryInterestSerializer,
     CoverageOptionSerializer,
     DealerApplicationCreateSerializer,
+    InsuranceCategorySerializer,
     InsurerSerializer,
     PolicyIssueSerializer,
     PolicySerializer,
+    ProductDealSerializer,
     ProductSerializer,
     QuotationCreateSerializer,
     QuotationRequestSerializer,
@@ -68,6 +107,51 @@ def assert_directed_insurer(req, user):
         raise PermissionDenied("This request is directed to another insurer.")
 
 
+class InsuranceCategoryViewSet(viewsets.ReadOnlyModelViewSet):
+    serializer_class = InsuranceCategorySerializer
+    permission_classes = [IsAuthenticated]
+    filterset_fields = ["status", "is_active"]
+    search_fields = ["name", "tagline", "description"]
+    lookup_field = "slug"
+
+    def get_queryset(self):
+        return InsuranceCategory.objects.filter(is_active=True)
+
+    def get_object(self):
+        queryset = InsuranceCategory.objects.filter(is_active=True)
+        lookup = self.kwargs.get(self.lookup_field)
+        return get_object_or_404(queryset, **{self.lookup_field: lookup})
+
+
+class CategoryInterestViewSet(viewsets.ModelViewSet):
+    serializer_class = CategoryInterestSerializer
+    permission_classes = [IsAuthenticated]
+    filterset_fields = ["status", "category", "category__slug"]
+    search_fields = ["category__name", "message"]
+    ordering_fields = ["created_at", "status"]
+    http_method_names = ["get", "post", "head", "options"]
+
+    def get_queryset(self):
+        qs = CategoryInterest.objects.select_related("customer", "category").order_by("-created_at")
+        user = self.request.user
+        if is_platform_admin(user):
+            return qs
+        if user.role == User.Role.CUSTOMER:
+            return qs.filter(customer=user)
+        return qs.none()
+
+    def perform_create(self, serializer):
+        if self.request.user.role != User.Role.CUSTOMER:
+            raise PermissionDenied("Only customers can register insurance-line interest.")
+        interest = serializer.save(customer=self.request.user)
+        record_marketplace_event(
+            "enquiry",
+            request=self.request,
+            dedupe_key=f"enquiry:{interest.pk}",
+            metadata={"category_slug": interest.category.slug},
+        )
+
+
 class InsurerViewSet(viewsets.ModelViewSet):
     serializer_class = InsurerSerializer
     permission_classes = [IsAuthenticated]
@@ -75,8 +159,10 @@ class InsurerViewSet(viewsets.ModelViewSet):
     search_fields = ["display_name", "license_number", "organization__name"]
 
     def get_queryset(self):
-        qs = Insurer.objects.select_related("organization").annotate(
-            product_count_ann=Count("products", distinct=True)
+        qs = (
+            Insurer.objects.select_related("organization")
+            .annotate(product_count_ann=Count("products", distinct=True))
+            .order_by("display_name", "id")
         )
         user = self.request.user
         if is_platform_admin(user):
@@ -105,25 +191,22 @@ class InsurerViewSet(viewsets.ModelViewSet):
 class ProductViewSet(viewsets.ModelViewSet):
     serializer_class = ProductSerializer
     permission_classes = [IsAuthenticated]
-    filterset_fields = ["category", "is_active", "insurer"]
-    search_fields = ["name", "code", "insurer__display_name", "description"]
-    ordering_fields = ["created_at", "minimum_premium", "base_premium_rate", "name"]
+    filterset_fields = ["category", "is_active", "insurer", "line", "status", "pricing_mode"]
+    search_fields = ["name", "code", "insurer__display_name", "description", "line__name"]
+    ordering_fields = ["created_at", "minimum_premium", "base_premium_rate", "name", "published_at"]
 
     def get_queryset(self):
-        qs = Product.objects.alive().select_related("insurer", "insurer__organization").prefetch_related("coverage_options")
+        qs = Product.objects.alive().select_related(
+            "insurer", "insurer__organization", "line"
+        ).prefetch_related("coverage_options", "versions")
         user = self.request.user
         if is_platform_admin(user):
             return qs
-        if user.role == User.Role.CUSTOMER:
-            return qs.filter(
-                is_active=True,
-                insurer__is_active=True,
-                insurer__organization__status=Organization.Status.VERIFIED,
-            )
-        return qs.filter(
-            Q(insurer_id__in=user_insurer_ids(user))
-            | Q(is_active=True, insurer__organization__status=Organization.Status.VERIFIED)
-        )
+        if user.role in {User.Role.CUSTOMER, User.Role.AGENT}:
+            return published_products()
+        if user.role in {User.Role.PROVIDER_ADMIN, User.Role.PROVIDER_STAFF}:
+            return qs.filter(insurer_id__in=user_insurer_ids(user))
+        return qs.none()
 
     def _own_insurer(self):
         ins = Insurer.objects.filter(organization_id__in=user_org_ids(self.request.user)).first()
@@ -141,7 +224,12 @@ class ProductViewSet(viewsets.ModelViewSet):
             raise PermissionDenied("Your insurer role cannot manage products.")
     def perform_create(self, serializer):
         user = self.request.user
-        if user.role not in {User.Role.PROVIDER_ADMIN, User.Role.PROVIDER_STAFF, User.Role.ADMIN, User.Role.SUPER_ADMIN}:
+        if user.role not in {
+            User.Role.PROVIDER_ADMIN,
+            User.Role.PROVIDER_STAFF,
+            User.Role.ADMIN,
+            User.Role.SUPER_ADMIN,
+        }:
             raise PermissionDenied("Only provider staff can create products.")
         insurer = serializer.validated_data.get("insurer")
         if not is_platform_admin(user):
@@ -150,7 +238,16 @@ class ProductViewSet(viewsets.ModelViewSet):
                 raise PermissionDenied("Your insurer role cannot create products.")
         if not insurer:
             raise ValidationError({"insurer": "Insurer is required."})
-        product = serializer.save(insurer=insurer)
+        line = serializer.validated_data.get("line")
+        if line is None:
+            line = InsuranceCategory.objects.filter(slug="motor").first()
+        product = serializer.save(
+            insurer=insurer,
+            line=line,
+            status=Product.Status.DRAFT,
+            is_active=False,
+        )
+        record_product_version(product, user, "Product created")
         log_action(user, "product.created", product, changes={"name": product.name, "insurer": str(insurer.id)})
 
     def perform_update(self, serializer):
@@ -159,13 +256,28 @@ class ProductViewSet(viewsets.ModelViewSet):
         user = self.request.user
         if not is_platform_admin(user) and "insurer" in serializer.validated_data:
             serializer.validated_data.pop("insurer")
+        was_published = product.status == Product.Status.PUBLISHED
         instance = serializer.save()
         instance.version += 1
-        instance.save(update_fields=["version"])
+        if was_published:
+            instance.status = Product.Status.UNDER_REVIEW
+            instance.is_active = False
+            instance.submitted_at = timezone.now()
+            instance.rejection_reason = ""
+        instance.save()
+        record_product_version(
+            instance,
+            user,
+            "Published product changed and requires reapproval" if was_published else "Product updated",
+        )
         log_action(user, "product.updated", instance, changes={"version": instance.version})
 
     def perform_destroy(self, instance):
         self._assert_manage(instance)
+        instance.status = Product.Status.WITHDRAWN
+        instance.is_active = False
+        instance.save(update_fields=["status", "is_active"])
+        log_action(self.request.user, "product.withdrawn", instance)
         instance.delete()
 
     @action(detail=True, methods=["get", "post"], url_path="coverage-options")
@@ -186,6 +298,221 @@ class ProductViewSet(viewsets.ModelViewSet):
         option = get_object_or_404(CoverageOption, pk=option_id, product=product)
         option.delete()
         return Response(status=status.HTTP_204_NO_CONTENT)
+    @action(detail=True, methods=["post"])
+    def submit(self, request, pk=None):
+        product = self.get_object()
+        self._assert_manage(product)
+        product = submit_product(product, request.user)
+        return Response(self.get_serializer(product).data)
+
+    @action(detail=True, methods=["post"])
+    def withdraw(self, request, pk=None):
+        product = self.get_object()
+        self._assert_manage(product)
+        product.status = Product.Status.WITHDRAWN
+        product.is_active = False
+        product.save(update_fields=["status", "is_active"])
+        record_product_version(product, request.user, "Withdrawn")
+        log_action(request.user, "product.withdrawn", product)
+        return Response(self.get_serializer(product).data)
+
+    @action(detail=True, methods=["get"])
+    def versions(self, request, pk=None):
+        product = self.get_object()
+        self._assert_manage(product)
+        data = [
+            {
+                "version_number": version.version_number,
+                "status": version.status,
+                "change_summary": version.change_summary,
+                "changed_by": version.changed_by_id,
+                "snapshot": version.snapshot,
+                "created_at": version.created_at,
+            }
+            for version in product.versions.all()
+        ]
+        return Response(data)
+
+    @action(detail=True, methods=["post"], permission_classes=[IsPlatformAdmin])
+    def start_review(self, request, pk=None):
+        product = self.get_object()
+        if product.status != Product.Status.SUBMITTED:
+            raise ValidationError("Only submitted products can enter review.")
+        product.status = Product.Status.UNDER_REVIEW
+        product.reviewed_at = timezone.now()
+        product.save(update_fields=["status", "reviewed_at"])
+        record_product_version(product, request.user, "Review started")
+        return Response(self.get_serializer(product).data)
+
+    @action(detail=True, methods=["post"], permission_classes=[IsPlatformAdmin])
+    def request_information(self, request, pk=None):
+        product = self.get_object()
+        product = request_info_product(product, request.user, request.data.get("reason", "").strip())
+        return Response(self.get_serializer(product).data)
+
+    @action(detail=True, methods=["post"], permission_classes=[IsPlatformAdmin])
+    def approve(self, request, pk=None):
+        product = self.get_object()
+        product = approve_product(product, request.user, request.data.get("reason", ""))
+        return Response(self.get_serializer(product).data)
+
+    @action(detail=True, methods=["post"], permission_classes=[IsPlatformAdmin])
+    def publish(self, request, pk=None):
+        product = self.get_object()
+        product = publish_product(product, request.user)
+        return Response(self.get_serializer(product).data)
+
+    @action(detail=True, methods=["post"], permission_classes=[IsPlatformAdmin])
+    def reject(self, request, pk=None):
+        product = self.get_object()
+        product = reject_product(product, request.user, request.data.get("reason", "").strip())
+        return Response(self.get_serializer(product).data)
+
+    @action(detail=True, methods=["post"], permission_classes=[IsPlatformAdmin])
+    def suspend(self, request, pk=None):
+        product = self.get_object()
+        product = suspend_product(product, request.user, request.data.get("reason", "").strip())
+        return Response(self.get_serializer(product).data)
+
+    @action(detail=True, methods=["post"], permission_classes=[IsPlatformAdmin])
+    def expire(self, request, pk=None):
+        product = self.get_object()
+        product = expire_product(product, request.user, request.data.get("reason", "").strip())
+        return Response(self.get_serializer(product).data)
+
+
+class ProductDealViewSet(viewsets.ModelViewSet):
+    serializer_class = ProductDealSerializer
+    permission_classes = [IsAuthenticated]
+    filterset_fields = ["status", "insurer", "product", "discount_type"]
+    search_fields = ["title", "description", "product__name", "insurer__display_name"]
+    ordering_fields = ["created_at", "starts_at", "ends_at"]
+
+    def get_queryset(self):
+        qs = ProductDeal.objects.select_related(
+            "insurer", "insurer__organization", "product", "product__line"
+        )
+        user = self.request.user
+        if is_platform_admin(user):
+            return qs
+        if user.role in {User.Role.PROVIDER_ADMIN, User.Role.PROVIDER_STAFF}:
+            return qs.filter(insurer_id__in=user_insurer_ids(user))
+        return qs.none()
+
+    def _assert_manage(self, deal):
+        user = self.request.user
+        if is_platform_admin(user):
+            return
+        if deal.insurer_id not in user_insurer_ids(user):
+            raise PermissionDenied("Not allowed to manage this deal.")
+        if not has_insurer_permission(user, deal.insurer, "deals", write=True):
+            raise PermissionDenied("Your insurer role cannot manage deals.")
+
+    def perform_create(self, serializer):
+        user = self.request.user
+        if user.role not in {User.Role.PROVIDER_ADMIN, User.Role.PROVIDER_STAFF}:
+            raise PermissionDenied("Only provider staff can create deals.")
+        insurer = Insurer.objects.filter(organization_id__in=user_org_ids(user)).first()
+        if not insurer:
+            raise PermissionDenied("You are not attached to an insurer organization.")
+        if not has_insurer_permission(user, insurer, "deals", write=True):
+            raise PermissionDenied("Your insurer role cannot create deals.")
+        product = serializer.validated_data.get("product")
+        if product.insurer_id != insurer.id:
+            raise ValidationError({"product": "Choose one of your own products."})
+        deal = serializer.save(insurer=insurer, status=ProductDeal.Status.DRAFT, created_by=user)
+        log_action(user, "product_deal.created", deal)
+
+    def perform_update(self, serializer):
+        deal = self.get_object()
+        self._assert_manage(deal)
+        if deal.status in {ProductDeal.Status.SUBMITTED, ProductDeal.Status.UNDER_REVIEW}:
+            raise ValidationError("This deal is already awaiting platform review.")
+        requires_reapproval = deal.status in {
+            ProductDeal.Status.APPROVED,
+            ProductDeal.Status.PUBLISHED,
+            ProductDeal.Status.SUSPENDED,
+        }
+        instance = serializer.save()
+        if requires_reapproval:
+            mark_deal_changed(instance, self.request.user)
+
+    def perform_destroy(self, instance):
+        self._assert_manage(instance)
+        withdraw_deal(instance, self.request.user)
+        instance.delete()
+
+    @action(detail=True, methods=["post"])
+    def submit(self, request, pk=None):
+        deal = self.get_object()
+        self._assert_manage(deal)
+        deal = submit_deal(deal, request.user)
+        return Response(self.get_serializer(deal).data)
+
+    @action(detail=True, methods=["post"])
+    def withdraw(self, request, pk=None):
+        deal = self.get_object()
+        self._assert_manage(deal)
+        deal = withdraw_deal(deal, request.user)
+        return Response(self.get_serializer(deal).data)
+
+    @action(detail=True, methods=["post"], permission_classes=[IsPlatformAdmin])
+    def start_review(self, request, pk=None):
+        deal = self.get_object()
+        deal = start_review_deal(deal, request.user)
+        return Response(self.get_serializer(deal).data)
+
+    @action(detail=True, methods=["post"], permission_classes=[IsPlatformAdmin])
+    def request_information(self, request, pk=None):
+        deal = self.get_object()
+        deal = request_info_deal(deal, request.user, request.data.get("reason", "").strip())
+        return Response(self.get_serializer(deal).data)
+
+    @action(detail=True, methods=["post"], permission_classes=[IsPlatformAdmin])
+    def approve(self, request, pk=None):
+        deal = self.get_object()
+        deal = approve_deal(deal, request.user, request.data.get("reason", ""))
+        return Response(self.get_serializer(deal).data)
+
+    @action(detail=True, methods=["post"], permission_classes=[IsPlatformAdmin])
+    def publish(self, request, pk=None):
+        deal = self.get_object()
+        deal = publish_deal(deal, request.user)
+        return Response(self.get_serializer(deal).data)
+
+    @action(detail=True, methods=["post"], permission_classes=[IsPlatformAdmin])
+    def reject(self, request, pk=None):
+        deal = self.get_object()
+        deal = reject_deal(deal, request.user, request.data.get("reason", "").strip())
+        return Response(self.get_serializer(deal).data)
+
+    @action(detail=True, methods=["post"], permission_classes=[IsPlatformAdmin])
+    def suspend(self, request, pk=None):
+        deal = self.get_object()
+        deal = suspend_deal(deal, request.user, request.data.get("reason", "").strip())
+        return Response(self.get_serializer(deal).data)
+
+    @action(detail=True, methods=["post"], permission_classes=[IsPlatformAdmin])
+    def expire(self, request, pk=None):
+        deal = self.get_object()
+        deal = expire_deal(deal, request.user, request.data.get("reason", "Deal validity expired.").strip())
+        return Response(self.get_serializer(deal).data)
+
+    @action(detail=True, methods=["get"])
+    def history(self, request, pk=None):
+        deal = self.get_object()
+        return Response(
+            [
+                {
+                    "from_status": item.from_status,
+                    "to_status": item.to_status,
+                    "reason": item.reason,
+                    "changed_by": item.changed_by_id,
+                    "created_at": item.created_at,
+                }
+                for item in deal.status_history.all()
+            ]
+        )
 
 
 class QuotationRequestViewSet(viewsets.ModelViewSet):
@@ -276,6 +603,14 @@ class QuotationRequestViewSet(viewsets.ModelViewSet):
 
         transaction.on_commit(lambda: safe_enqueue(push_quotation_request_to_integrations, req.id))
         log_action(self.request.user, "quotation_request.created", req)
+        record_marketplace_event(
+            "quote_request",
+            request=self.request,
+            product=req.product,
+            insurer=req.insurer,
+            dedupe_key=f"quote_request:{req.pk}",
+            metadata={"coverage_type": req.coverage_type, "directed": bool(req.insurer_id)},
+        )
 
     def create(self, request, *args, **kwargs):
         serializer = self.get_serializer(data=request.data)
@@ -736,6 +1071,7 @@ class ApplicationViewSet(viewsets.ModelViewSet):
             application,
             changes={"customer": str(customer.id), "agent": str(agent.id) if agent else None},
         )
+        self._record_analytics(request, application, "application_submitted")
         return Response(ApplicationSerializer(application).data, status=status.HTTP_201_CREATED)
 
     @action(detail=False, methods=["post"], url_path="dealer-create")
@@ -792,12 +1128,33 @@ class ApplicationViewSet(viewsets.ModelViewSet):
             application,
             changes={"dealership": str(qreq.dealership_id)},
         )
+        self._record_analytics(request, application, "application_submitted")
         return Response(ApplicationSerializer(application).data, status=status.HTTP_201_CREATED)
 
     def _notify_insurer(self, application, title, message):
         org = application.quotation.insurer.organization
         for u in org_members(org):
             notify(u, title, message, "application", f"/provider/applications/{application.id}")
+    def _record_analytics(self, request, application, event_type):
+        product = application.quotation.product
+        insurer = application.quotation.insurer
+        record_marketplace_event(
+            event_type,
+            request=request,
+            product=product,
+            insurer=insurer,
+            dedupe_key=f"{event_type}:{application.pk}",
+            metadata={"converted_from_quote_request": bool(application.quotation.request_id)},
+        )
+        if event_type == "application_submitted":
+            record_marketplace_event(
+                "conversion",
+                request=request,
+                product=product,
+                insurer=insurer,
+                dedupe_key=f"conversion:{application.pk}",
+                metadata={"basis": "application_submitted"},
+            )
 
     @action(detail=True, methods=["post"])
     def submit(self, request, pk=None):
@@ -817,6 +1174,7 @@ class ApplicationViewSet(viewsets.ModelViewSet):
             f"{app.application_number} was submitted for {app.vehicle.registration_number}.",
         )
         log_action(request.user, "application.submitted", app)
+        self._record_analytics(request, app, "application_submitted")
         return Response(ApplicationSerializer(app).data)
 
     @action(detail=True, methods=["post"])

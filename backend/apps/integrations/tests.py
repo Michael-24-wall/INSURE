@@ -1,10 +1,12 @@
 from unittest import mock
 
-from django.test import TestCase
+from django.core.management import call_command
+from django.test import TestCase, override_settings
 
 from apps.accounts.models import User
 from apps.common.tests_utils import add_member, auth_client, make_org, make_user
 from apps.integrations.adapters import outbound_url_error
+from apps.integrations.crypto import decrypt
 from apps.integrations.models import Integration
 from apps.organizations.models import Membership
 
@@ -145,3 +147,42 @@ class IntegrationTests(TestCase):
             content_type="application/json",
         )
         self.assertEqual(resp.status_code, 400)
+
+
+class CredentialEncryptionTests(TestCase):
+    @override_settings(
+        CREDENTIAL_ENCRYPTION_KEY="unit-test-current-key-1234567890",
+        CREDENTIAL_ENCRYPTION_PREVIOUS_KEYS=[],
+    )
+    def test_rotate_credential_encryption_uses_previous_key_and_dry_run(self):
+        from io import StringIO
+
+        org = make_org("Rotation Insurer")
+        integration = Integration.objects.create(
+            organization=org,
+            name="Rotated API",
+            provider_type=Integration.ProviderType.REST,
+            base_url="https://insurer.example.test",
+        )
+        with override_settings(
+            CREDENTIAL_ENCRYPTION_KEY="unit-test-previous-key-1234567890",
+            CREDENTIAL_ENCRYPTION_PREVIOUS_KEYS=[],
+        ):
+            integration.set_credentials("rotated-secret")
+            integration.save(update_fields=["credentials_encrypted"])
+        original = integration.credentials_encrypted
+
+        with override_settings(
+            CREDENTIAL_ENCRYPTION_KEY="unit-test-current-key-1234567890",
+            CREDENTIAL_ENCRYPTION_PREVIOUS_KEYS=["unit-test-previous-key-1234567890"],
+        ):
+            output = StringIO()
+            call_command("rotate_credential_encryption", "--dry-run", stdout=output)
+            integration.refresh_from_db()
+            self.assertEqual(integration.credentials_encrypted, original)
+            self.assertIn("Dry run complete", output.getvalue())
+
+            call_command("rotate_credential_encryption", stdout=StringIO())
+            integration.refresh_from_db()
+            self.assertNotEqual(integration.credentials_encrypted, original)
+            self.assertEqual(decrypt(integration.credentials_encrypted), "rotated-secret")

@@ -46,6 +46,7 @@ from .serializers import (
     OrganizationSerializer,
     OrganizationVerificationSerializer,
 )
+
 ROLE_TO_USER_ROLE = {
     Membership.Role.OWNER: User.Role.PROVIDER_ADMIN,
     Membership.Role.ADMIN: User.Role.PROVIDER_ADMIN,
@@ -115,6 +116,7 @@ class OrganizationViewSet(viewsets.ModelViewSet):
             Organization.objects.all()
             .select_related("verified_by")
             .annotate(member_count_ann=Count("memberships", distinct=True))
+            .order_by("name", "id")
         )
         if is_platform_admin(self.request.user):
             return qs
@@ -179,7 +181,15 @@ class OrganizationViewSet(viewsets.ModelViewSet):
             organization=org, from_status=old_status, to_status=org.status,
             changed_by=request.user, notes=reason,
         )
+        log_action(
+            request.user,
+            "organization.status_changed",
+            org,
+            changes={"from": old_status, "to": org.status, "reason": reason},
+            request=request,
+        )
         return Response(OrganizationSerializer(org).data)
+
     @action(detail=True, methods=["get"])
     def workforce(self, request, pk=None):
         org = self.get_object()
@@ -378,6 +388,7 @@ class OrganizationViewSet(viewsets.ModelViewSet):
             "organization.document_uploaded",
             org,
             changes={"document": str(serializer.instance.id)},
+            request=request,
         )
         return Response(serializer.data, status=status.HTTP_201_CREATED)
 
@@ -398,6 +409,7 @@ class OrganizationViewSet(viewsets.ModelViewSet):
             "organization.document_downloaded",
             org,
             changes={"document": str(doc.id), "filename": doc.file.name},
+            request=request,
         )
         return response
 

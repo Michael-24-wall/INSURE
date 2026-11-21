@@ -21,6 +21,7 @@ import {
   Settings,
   ShieldCheck,
   Store,
+  Tag,
   TriangleAlert,
   UserRound,
   Users,
@@ -38,18 +39,22 @@ import { Badge, cn } from "./ui";
 
 const customerNav = [
   { to: "/app", label: "Overview", icon: LayoutDashboard, end: true },
-  { to: "/app/vehicles", label: "My vehicles", icon: Car },
-  { to: "/app/marketplace", label: "Get a quote", icon: Store },
+  { to: "/app/marketplace", label: "Insurance marketplace", icon: Store },
+  { to: "/app/policies", label: "Policies", icon: ShieldCheck },
   { to: "/app/quotes", label: "Quotations", icon: FileSearch },
   { to: "/app/applications", label: "Applications", icon: ClipboardList },
   { to: "/app/policies", label: "Policies", icon: ShieldCheck },
   { to: "/app/claims", label: "Claims", icon: TriangleAlert },
   { to: "/app/payments", label: "Payments", icon: Wallet },
+  { to: "/app/vehicles", label: "My vehicles", icon: Car },
 ];
 
 const providerNav = [
   { to: "/provider", label: "Overview", icon: LayoutDashboard, end: true },
   { to: "/provider/workforce", label: "Workforce", icon: Users, permission: "workforce" },
+  { to: "/provider/onboarding", label: "Verification", icon: ShieldCheck, permission: "onboarding" },
+  { to: "/provider/products", label: "Products", icon: Package, permission: "products" },
+  { to: "/provider/deals", label: "Deals", icon: Tag, permission: "deals" },
 ];
 
 const dealerNav = [
@@ -72,6 +77,9 @@ const adminNav = [
   { to: "/admin", label: "Overview", icon: Gauge, end: true },
   { to: "/admin/users", label: "Users", icon: Users },
   { to: "/admin/organizations", label: "Organizations", icon: Building2 },
+  { to: "/admin/verification", label: "Insurer verification", icon: BadgeCheck },
+  { to: "/admin/products", label: "Product approvals", icon: Package },
+  { to: "/admin/deals", label: "Deal approvals", icon: Tag },
   { to: "/claims", label: "Claims", icon: TriangleAlert },
   { to: "/inspections", label: "Inspections", icon: CalendarCheck },
   { to: "/admin/audit", label: "Audit log", icon: ScrollText },
@@ -124,7 +132,7 @@ function titleFor(pathname) {
 const pageTitles = {
   "/app": "Overview",
   "/app/vehicles": "My vehicles",
-  "/app/marketplace": "Get a quote",
+  "/app/marketplace": "Insurance marketplace",
   "/app/quotes": "Quotations",
   "/app/applications": "Applications",
   "/app/policies": "Policies",
@@ -132,7 +140,9 @@ const pageTitles = {
   "/app/payments": "Payments",
   "/provider": "Provider overview",
   "/provider/workforce": "Workforce & permissions",
+  "/provider/onboarding": "Insurer verification",
   "/provider/products": "Products",
+  "/provider/deals": "Product deals",
   "/provider/quotes": "Quote requests",
   "/provider/applications": "Applications",
   "/provider/policies": "Policies",
@@ -144,6 +154,9 @@ const pageTitles = {
   "/admin": "Platform overview",
   "/admin/users": "Users",
   "/admin/organizations": "Organizations",
+  "/admin/verification": "Insurer verification",
+  "/admin/products": "Product approvals",
+  "/admin/attribution": "Attribution oversight",
   "/admin/audit": "Audit log",
   "/admin/settings": "Platform settings",
   "/agent": "Agent overview",

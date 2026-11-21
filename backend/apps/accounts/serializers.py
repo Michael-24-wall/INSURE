@@ -202,6 +202,26 @@ class ProviderRegisterSerializer(serializers.Serializer):
             status=Organization.Status.PENDING,
         )
         Membership.objects.create(user=user, organization=org, role=Membership.Role.OWNER)
+        from apps.insurance.models import InsuranceCategory, InsurerApplication
+
+        application = InsurerApplication.objects.create(
+            organization=org,
+            company_name=org.name,
+            trading_name=org.trading_name,
+            registration_number=org.registration_number,
+            tax_id=org.tax_id,
+            email=org.email,
+            phone=org.phone,
+            website=org.website,
+            address=org.address,
+            county=org.county,
+            description=org.description,
+            representative_name=org.representative_name,
+            representative_position=org.representative_position,
+            representative_phone=org.representative_phone,
+            representative_email=user.email,
+        )
+        application.interested_categories.set(InsuranceCategory.objects.filter(slug="motor"))
         token = EmailVerificationToken.objects.create(
             user=user, expires_at=timezone.now() + timezone.timedelta(days=3)
         )

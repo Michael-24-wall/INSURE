@@ -5,8 +5,8 @@
 Local development and E2E deliberately run with external delivery disabled:
 
 - M-Pesa and Flutterwave keys are blank, so payment initiation fails safely instead of simulating success.
-- Email uses the console backend.
-- Notifications use in-app delivery by default.
+- Email defaults to the console backend. Unit tests force the locmem backend and E2E forces the console backend, so tests never send real email. A local untracked `.env` may use SMTP for verification and recovery messages.
+- Notifications use in-app delivery by default; a local `.env` may enable email delivery.
 - Files use local `MEDIA_ROOT` storage with protected download responses.
 - `CELERY_TASK_ALWAYS_EAGER=True` by default for local workflows.
 - Payment and settlement tests use the bank/manual verification path.
@@ -71,8 +71,11 @@ Required when email delivery is enabled:
 | `EMAIL_TIMEOUT` | SMTP timeout in seconds |
 | `DEFAULT_FROM_EMAIL` | Sender address |
 | `NOTIFICATION_CHANNELS` | Add `email` only when delivery is ready |
+| `SITE_URL` | Canonical application URL for operators and future email templates |
+| `SUPPORT_EMAIL` | Support contact included in authentication emails |
+| `ENABLE_SECURITY_ALERTS` | Send password-change security alerts |
 
-Transactional authentication emails use Django email delivery directly; the notification channel controls other notifications.
+Verification and password-reset links use `FRONTEND_URL`, not `SITE_URL`, because those routes live in the React application. Transactional authentication emails use Django email delivery directly; the notification channel controls other notifications. Password changes and password resets send a security alert to the account email when `ENABLE_SECURITY_ALERTS=True`.
 
 ## SMS
 

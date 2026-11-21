@@ -112,11 +112,11 @@ export default function Quotations() {
             ),
           },
           {
-            header: "Vehicle",
+            header: "Protection",
             cell: (row) => (
               <div>
-                <p className="text-xs font-semibold text-ink-800">{row.vehicle_summary?.registration_number}</p>
-                <p className="mt-0.5 text-[10px] text-ink-400">{row.vehicle_summary?.make} {row.vehicle_summary?.model}</p>
+                <p className="text-xs font-semibold text-ink-800">{row.vehicle_summary?.registration_number || "Non-motor request"}</p>
+                <p className="mt-0.5 text-[10px] text-ink-400">{row.vehicle_summary ? `${row.vehicle_summary.make} ${row.vehicle_summary.model}` : titleize(row.coverage_type)}</p>
               </div>
             ),
           },

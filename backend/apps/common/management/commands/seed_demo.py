@@ -8,7 +8,13 @@ from django.utils import timezone
 
 from apps.accounts.models import AgentProfile, CustomerProfile, InspectorProfile, User
 from apps.common.models import PlatformSetting
-from apps.insurance.models import CoverageOption, Insurer, Product
+from apps.insurance.models import (
+    CoverageOption,
+    InsuranceCategory,
+    Insurer,
+    InsurerCategoryAuthorisation,
+    Product,
+)
 from apps.insurance.services import generate_quotes, select_quotation
 from apps.organizations.models import Membership, Organization
 from apps.vehicles.models import Vehicle
@@ -166,11 +172,22 @@ class Command(BaseCommand):
         return insurer
 
     def _product(self, insurer, name, code, category, rate, minimum, excess, benefits, exclusions):
+        motor, _ = InsuranceCategory.objects.get_or_create(
+            slug="motor",
+            defaults={"name": "Motor", "display_order": 1, "is_live": True},
+        )
+        InsurerCategoryAuthorisation.objects.update_or_create(
+            insurer=insurer,
+            category=motor,
+            defaults={"status": InsurerCategoryAuthorisation.Status.APPROVED},
+        )
         product, created = Product.objects.get_or_create(
             insurer=insurer,
             code=code,
             deleted_at=None,
             defaults={
+                "line": motor,
+                "status": Product.Status.PUBLISHED,
                 "name": name,
                 "category": category,
                 "base_premium_rate": Decimal(rate),

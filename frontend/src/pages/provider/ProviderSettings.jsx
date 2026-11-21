@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link } from "react-router-dom";
 import { Building2, FileText, Plus, Save, ShieldCheck, UserPlus, Users, X } from "lucide-react";
 import api, { getErrorMessage, listData } from "../../api/client";
 import { useAuth } from "../../context/AuthContext";
@@ -9,8 +10,13 @@ import { Alert, Badge, Button, Input, Modal, PageLoader, PageHeader, Select, Sta
 import FileDownload from "../../components/FileDownload";
 
 const MEMBER_ROLES = [
-  { value: "admin", label: "Administrator" },
+  { value: "admin", label: "Insurer administrator" },
   { value: "staff", label: "Staff" },
+  { value: "product_manager", label: "Product manager" },
+  { value: "underwriter", label: "Underwriter" },
+  { value: "sales_manager", label: "Sales manager" },
+  { value: "finance_officer", label: "Finance officer" },
+  { value: "analyst", label: "Analyst" },
   { value: "agent", label: "Agent" },
   { value: "inspector", label: "Inspector" },
   { value: "claims", label: "Claims officer" },
@@ -161,7 +167,7 @@ export default function ProviderSettings() {
       />
 
       {error && <div className="mb-5"><Alert>{error}</Alert></div>}
-      {org.data.status === "pending" && <div className="mb-6"><Alert tone="warning" title="Verification pending">Your organization is under review. Products and quotes may be limited until verification is complete.</Alert></div>}
+      {org.data.status === "pending" && <div className="mb-6"><Alert tone="warning" title="Verification pending">Your organization is under review. Products and quotes may be limited until verification is complete. <Link to="/provider/onboarding" className="font-bold underline">Manage verification</Link>.</Alert></div>}
       {org.data.status === "rejected" && <div className="mb-6"><Alert title="Verification rejected">{org.data.rejection_reason || "Contact platform support for details."}</Alert></div>}
 
       <div className="grid gap-6 xl:grid-cols-[1.15fr_0.85fr]">
@@ -218,7 +224,8 @@ export default function ProviderSettings() {
               <div className="flex items-center justify-between"><span className="text-ink-500">Members</span><span className="font-semibold text-ink-800">{org.data.member_count}</span></div>
               <div className="flex items-center justify-between"><span className="text-ink-500">Verified</span><span className="font-semibold text-ink-800">{org.data.verified_at ? formatDate(org.data.verified_at) : "—"}</span></div>
             </div>
-            <div className="mt-4 rounded-xl bg-ink-50 p-3 text-xs leading-relaxed text-ink-500">Your membership role is <strong>{titleize(membership?.role || "")}</strong>. Organization verification is managed by platform administrators.</div>
+            <div className="mt-4 rounded-xl bg-ink-50 p-3 text-xs leading-relaxed text-ink-500">Your membership role is <strong>{titleize(membership?.role || "")}</strong>. Submit company and regulatory evidence through the verification workspace.</div>
+            <Link to="/provider/onboarding" className="mt-3 block"><Button size="sm" variant="secondary" className="w-full">Open verification workspace</Button></Link>
           </div>
 
           <div className="surface p-5">

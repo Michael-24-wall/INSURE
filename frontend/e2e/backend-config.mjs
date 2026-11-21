@@ -40,6 +40,8 @@ export function backendEnv(extra = {}) {
     DJANGO_DEBUG: "True",
     DJANGO_ALLOWED_HOSTS: "127.0.0.1,localhost",
     FRONTEND_URL: e2eFrontendUrl,
+    EMAIL_BACKEND: "django.core.mail.backends.console.EmailBackend",
+    NOTIFICATION_CHANNELS: "in_app",
     CORS_ALLOWED_ORIGINS: e2eOrigins(process.env.CORS_ALLOWED_ORIGINS),
     CSRF_TRUSTED_ORIGINS: e2eOrigins(process.env.CSRF_TRUSTED_ORIGINS),
     THROTTLE_ANON: "100000/minute",

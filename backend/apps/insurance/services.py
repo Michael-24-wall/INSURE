@@ -8,9 +8,9 @@ from django.db import transaction
 from django.utils import timezone
 
 from apps.common.utils import generate_reference
-from apps.organizations.models import Organization
 from apps.payments.models import Payment
 
+from .marketplace import published_products
 from .models import Application, Insurer, Policy, Product, Quotation, QuotationRequest
 
 USAGE_SURCHARGE = {
@@ -38,15 +38,9 @@ def compute_premium(product: Product, sum_insured: Decimal, usage: str = "privat
 
 @transaction.atomic
 def generate_quotes(request: QuotationRequest, insurer_ids=None) -> list[Quotation]:
-    products = (
-        Product.objects.alive()
-        .filter(
-            is_active=True,
-            category=request.coverage_type,
-            insurer__is_active=True,
-            insurer__organization__status=Organization.Status.VERIFIED,
-        )
-        .select_related("insurer", "insurer__organization")
+    products = published_products().filter(
+        line__slug="motor",
+        category=request.coverage_type,
     )
     if insurer_ids:
         products = products.filter(insurer_id__in=insurer_ids)

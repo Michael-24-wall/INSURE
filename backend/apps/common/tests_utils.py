@@ -6,7 +6,16 @@ from rest_framework.test import APIClient
 from rest_framework_simplejwt.tokens import RefreshToken
 
 from apps.accounts.models import CustomerProfile, User
-from apps.insurance.models import Application, Insurer, Policy, Product, Quotation, QuotationRequest
+from apps.insurance.models import (
+    Application,
+    InsuranceCategory,
+    Insurer,
+    InsurerCategoryAuthorisation,
+    Policy,
+    Product,
+    Quotation,
+    QuotationRequest,
+)
 from apps.organizations.models import Membership, Organization
 from apps.vehicles.models import Vehicle
 
@@ -40,8 +49,18 @@ def add_member(user, org, role=Membership.Role.STAFF):
 
 
 def make_product(insurer, code="TEST-COMP", category=Product.Category.COMPREHENSIVE, rate="5.0000"):
+    motor, _ = InsuranceCategory.objects.get_or_create(
+        slug="motor",
+        defaults={"name": "Motor", "display_order": 1, "is_live": True},
+    )
+    InsurerCategoryAuthorisation.objects.update_or_create(
+        insurer=insurer,
+        category=motor,
+        defaults={"status": InsurerCategoryAuthorisation.Status.APPROVED},
+    )
     return Product.objects.create(
         insurer=insurer,
+        line=motor,
         name=f"Product {code}",
         code=code,
         category=category,

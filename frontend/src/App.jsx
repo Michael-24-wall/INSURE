@@ -1,9 +1,15 @@
 import { lazy, Suspense } from "react";
 import { Route, Routes } from "react-router-dom";
 import { AppShell } from "./components/Layout";
+import PublicLayout from "./components/PublicLayout";
 import { ProtectedRoute, PublicOnlyRoute } from "./components/ProtectedRoute";
 
 import Landing from "./pages/public/Landing";
+import PublicMarketplace from "./pages/public/Marketplace";
+import PublicCategory from "./pages/public/Category";
+import PublicProductDetail from "./pages/public/ProductDetail";
+import PublicInsurers from "./pages/public/Insurers";
+import PublicInsurerDetail from "./pages/public/InsurerDetail";
 import Login from "./pages/public/Login";
 import Register from "./pages/public/Register";
 import ForgotPassword from "./pages/public/ForgotPassword";
@@ -17,6 +23,8 @@ import VehicleDetail from "./pages/customer/VehicleDetail";
 import Marketplace from "./pages/customer/Marketplace";
 import ProviderDashboard from "./pages/provider/ProviderDashboard";
 import Products from "./pages/provider/Products";
+import ProviderOnboarding from "./pages/provider/Onboarding";
+import ProviderDeals from "./pages/provider/Deals";
 import ProviderSettings from "./pages/provider/ProviderSettings";
 import ProviderBusinessNetwork from "./pages/provider/BusinessNetwork";
 import Workforce from "./pages/provider/Workforce";
@@ -27,6 +35,9 @@ import Commissions from "./pages/agent/Commissions";
 import DealerDashboard from "./pages/dealer/DealerDashboard";
 import AdminUsers from "./pages/admin/Users";
 import AdminOrganizations from "./pages/admin/Organizations";
+import AdminVerification from "./pages/admin/Verification";
+import AdminProductModeration from "./pages/admin/ProductModeration";
+import AdminDealModeration from "./pages/admin/DealModeration";
 import AuditLog from "./pages/admin/AuditLog";
 import AdminSettings from "./pages/admin/Settings";
 
@@ -58,6 +69,13 @@ export default function App() {
     <Routes>
       <Route path="/" element={<Landing />} />
 
+      <Route element={<PublicLayout />}>
+        <Route path="/marketplace" element={<PublicMarketplace />} />
+        <Route path="/marketplace/insurers" element={<PublicInsurers />} />
+        <Route path="/marketplace/insurer/:slug" element={<PublicInsurerDetail />} />
+        <Route path="/marketplace/product/:id" element={<PublicProductDetail />} />
+        <Route path="/marketplace/:slug" element={<PublicCategory />} />
+      </Route>
       <Route element={<PublicOnlyRoute />}>
         <Route path="/login" element={<Login />} />
         <Route path="/register" element={<Register />} />
@@ -92,7 +110,9 @@ export default function App() {
             <Route path="/provider" element={<ProviderDashboard />} />
             <Route path="/provider/network" element={<ProviderBusinessNetwork />} />
             <Route path="/provider/workforce" element={<Workforce />} />
+            <Route path="/provider/onboarding" element={<ProviderOnboarding />} />
             <Route path="/provider/products" element={<Products />} />
+            <Route path="/provider/deals" element={<ProviderDeals />} />
             <Route path="/provider/quotes" element={<Quotations />} />
             <Route path="/provider/quotes/:id" element={<QuotationDetail />} />
             <Route path="/provider/applications" element={<Applications />} />
@@ -128,6 +148,9 @@ export default function App() {
             <Route path="/admin" element={<AdminDashboard />} />
             <Route path="/admin/users" element={<AdminUsers />} />
             <Route path="/admin/organizations" element={<AdminOrganizations />} />
+            <Route path="/admin/verification" element={<AdminVerification />} />
+            <Route path="/admin/products" element={<AdminProductModeration />} />
+            <Route path="/admin/deals" element={<AdminDealModeration />} />
             <Route path="/admin/audit" element={<AuditLog />} />
             <Route path="/admin/settings" element={<AdminSettings />} />
           </Route>

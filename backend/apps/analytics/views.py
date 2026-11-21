@@ -21,7 +21,14 @@ from apps.insurance.models import Insurer, Policy, QuotationRequest
 from apps.notifications.models import Notification
 from apps.payments.models import Payment
 
-from .services import admin_dashboard, customer_dashboard, financial_report, provider_dashboard
+from .models import MarketplaceEvent
+from .services import (
+    admin_dashboard,
+    customer_dashboard,
+    financial_report,
+    marketplace_event_summary,
+    provider_dashboard,
+)
 
 
 def _cached_dashboard(key, fn):
@@ -105,6 +112,58 @@ class ProviderPerformanceView(APIView):
             .order_by("insurer__display_name")
         )
         return Response(list(data))
+
+
+class MarketplaceEventViewSet(viewsets.ViewSet):
+    permission_classes = [IsAuthenticated]
+
+    def _scope(self, user):
+        if is_platform_admin(user):
+            return None
+        if user.role in {User.Role.PROVIDER_ADMIN, User.Role.PROVIDER_STAFF}:
+            return user_insurer_ids(user)
+        return []
+
+    def list(self, request):
+        insurer_ids = self._scope(request.user)
+        if insurer_ids == []:
+            return Response({"detail": "Not allowed."}, status=403)
+        qs = MarketplaceEvent.objects.select_related("product", "deal", "insurer")
+        if insurer_ids is not None:
+            qs = qs.filter(insurer_id__in=insurer_ids)
+        event_type = request.query_params.get("event_type")
+        if event_type:
+            qs = qs.filter(event_type=event_type)
+        insurer = request.query_params.get("insurer")
+        if insurer:
+            qs = qs.filter(insurer_id=insurer)
+        product = request.query_params.get("product")
+        if product:
+            qs = qs.filter(product_id=product)
+        limit = min(int(request.query_params.get("limit", 100)), 500)
+        return Response(
+            [
+                {
+                    "id": str(event.id),
+                    "event_type": event.event_type,
+                    "product": str(event.product_id) if event.product_id else None,
+                    "product_name": event.product.name if event.product_id else None,
+                    "deal": str(event.deal_id) if event.deal_id else None,
+                    "insurer": str(event.insurer_id) if event.insurer_id else None,
+                    "insurer_name": event.insurer.display_name if event.insurer_id else None,
+                    "metadata": event.metadata,
+                    "created_at": event.created_at,
+                }
+                for event in qs[:limit]
+            ]
+        )
+
+    @action(detail=False, methods=["get"], url_path="summary")
+    def summary(self, request):
+        insurer_ids = self._scope(request.user)
+        if insurer_ids == []:
+            return Response({"detail": "Not allowed."}, status=403)
+        return Response(marketplace_event_summary(insurer_ids))
 
 
 class AuditLogViewSet(viewsets.ViewSet):

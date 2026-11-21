@@ -54,7 +54,7 @@ export default function PolicyDetail() {
             <p className="eyebrow">{policy.policy_number}</p>
             <StatusBadge status={policy.status} />
           </div>
-          <h1 className="mt-2 font-display text-2xl font-bold tracking-tight text-ink-950 sm:text-3xl">{policy.vehicle_summary?.registration_number} · {policy.insurer_name}</h1>
+          <h1 className="mt-2 font-display text-2xl font-bold tracking-tight text-ink-950 sm:text-3xl">{policy.vehicle_summary?.registration_number || policy.policy_number} · {policy.insurer_name}</h1>
           <p className="mt-2 text-sm text-ink-500">{policy.product_name} · {formatDate(policy.start_date)} to {formatDate(policy.end_date)}</p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -83,7 +83,7 @@ export default function PolicyDetail() {
               <div>
                 <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-white/40">Insurance policy</p>
                 <p className="mt-2 font-display text-2xl font-bold tracking-tight">{policy.policy_number}</p>
-                <p className="mt-1 text-sm text-white/55">{policy.vehicle_summary?.make} {policy.vehicle_summary?.model} · {policy.vehicle_summary?.year}</p>
+                <p className="mt-1 text-sm text-white/55">{policy.vehicle_summary ? `${policy.vehicle_summary.make} ${policy.vehicle_summary.model} · ${policy.vehicle_summary.year}` : policy.product_name}</p>
               </div>
               <ShieldCheck className="h-10 w-10 text-lime-300" />
             </div>
@@ -108,8 +108,8 @@ export default function PolicyDetail() {
           <div className="surface p-5">
             <h2 className="font-display text-base font-bold text-ink-950">Cover at a glance</h2>
             <div className="mt-4 space-y-3 text-xs text-ink-500">
-              <p className="flex items-start gap-2"><ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-emerald-500" /> {titleize(policy.product_name || "")} motor cover with a {formatCurrency(policy.excess_amount)} excess.</p>
-              <p className="flex items-start gap-2"><FileText className="mt-0.5 h-4 w-4 shrink-0 text-brand-500" /> Keep your certificate available in the vehicle and on your phone.</p>
+              <p className="flex items-start gap-2"><ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-emerald-500" /> {titleize(policy.product_name || "")} cover with a {formatCurrency(policy.excess_amount)} excess.</p>
+              <p className="flex items-start gap-2"><FileText className="mt-0.5 h-4 w-4 shrink-0 text-brand-500" /> Keep your certificate available on your phone and with the insured property.</p>
               <p className="flex items-start gap-2"><TriangleAlert className="mt-0.5 h-4 w-4 shrink-0 text-amber-500" /> Report incidents promptly and do not admit liability or settle privately.</p>
             </div>
           </div>

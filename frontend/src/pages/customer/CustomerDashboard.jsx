@@ -4,6 +4,7 @@ import {
   ArrowRight,
   Car,
   FileSearch,
+  Layers3,
   ShieldCheck,
   Sparkles,
   TriangleAlert,
@@ -13,6 +14,7 @@ import api, { listData } from "../../api/client";
 import { useAuth } from "../../context/AuthContext";
 import { formatCurrency, formatDate, titleize } from "../../lib/format";
 import { DashboardHero } from "../../components/Hero";
+import InsuranceCategoryCard from "../../components/InsuranceCategoryCard";
 import { Alert, Button, PageLoader, SectionTitle, Stat, StatusBadge } from "../../components/ui";
 
 export default function CustomerDashboard() {
@@ -20,6 +22,10 @@ export default function CustomerDashboard() {
   const dashboard = useQuery({
     queryKey: ["dashboard", "customer"],
     queryFn: async () => (await api.get("/analytics/dashboard/")).data,
+  });
+  const categories = useQuery({
+    queryKey: ["insurance-categories", "dashboard"],
+    queryFn: async () => (await api.get("/insurance-categories/?page_size=50")).data,
   });
   const policies = useQuery({
     queryKey: ["policies", "dashboard"],
@@ -45,26 +51,48 @@ export default function CustomerDashboard() {
     );
   }
   const data = dashboard.data?.data || {};
+  const categoryRows = listData(categories.data);
   const policyRows = listData(policies.data);
   const claimRows = listData(claims.data);
-  const payable = listData(applications.data).filter((app) => app.status === "approved");
+  const applicationRows = listData(applications.data);
+  const payable = applicationRows.filter((app) => app.status === "approved");
+  const liveLines = categoryRows.filter((category) => category.is_live).length;
 
   return (
     <div>
       <DashboardHero
         image="/images/hero-marketplace.svg"
-        alt="Vehicles in a lineup"
+        alt="Insurance protection across multiple lines"
         eyebrow={`Welcome back, ${user?.first_name || "there"}`}
-        title="Your protection, all in one place."
-        text={data.active_policies ? `${data.active_policies} active ${data.active_policies === 1 ? "policy" : "policies"} keeping you moving.` : "Your first policy starts with a single quote."}
-        actions={<Link to="/app/marketplace"><Button>Get a new quote</Button></Link>}
+        title="Protection for every part of life."
+        text={data.active_policies ? `${data.active_policies} active ${data.active_policies === 1 ? "policy" : "policies"} protecting what matters. Explore live cover or register interest as new lines open.` : "Explore live motor cover today, or register genuine interest in the insurance lines we are onboarding."}
+        actions={<Link to="/app/marketplace"><Button>Explore insurance</Button></Link>}
       />
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <Stat icon={ShieldCheck} label="Active policies" value={data.active_policies ?? 0} hint={`${data.policies_expiring_soon ?? 0} expiring soon`} />
-        <Stat icon={Car} label="Registered vehicles" value={data.vehicles ?? 0} hint="Ready for quotes" tone="ink" />
+        <Stat icon={Layers3} label="Insurance lines" value={categoryRows.length || 10} hint={`${liveLines || 1} live today`} tone="blue" />
+        <Stat icon={Car} label="Registered vehicles" value={data.vehicles ?? 0} hint="Ready for motor quotes" tone="ink" />
         <Stat icon={TriangleAlert} label="Open claims" value={data.open_claims ?? 0} hint="Being processed" tone="amber" />
-        <Stat icon={Wallet} label="Total paid" value={formatCurrency(data.total_paid)} hint="Successful payments" tone="lime" />
+      </div>
+
+      <div className="mt-8">
+        <SectionTitle
+          title="Explore insurance lines"
+          description="One marketplace for motor, health, life, business, property and more. Unsupported lines show honest availability."
+          action={<Link to="/app/marketplace" className="text-xs font-bold text-brand-700 hover:underline">Open marketplace</Link>}
+        />
+        {categories.isError ? (
+          <Alert tone="warning" title="Insurance lines are temporarily unavailable.">
+            Your existing policies and claims are unaffected. <Link to="/app/marketplace" className="font-bold underline">Try the marketplace</Link>
+          </Alert>
+        ) : (
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+            {categoryRows.map((category) => (
+              <InsuranceCategoryCard key={category.id} category={category} compact />
+            ))}
+          </div>
+        )}
       </div>
 
       <div className="mt-8 grid gap-6 xl:grid-cols-[1.4fr_0.9fr]">
@@ -82,7 +110,7 @@ export default function CustomerDashboard() {
                     <span className="grid h-11 w-11 place-items-center rounded-2xl bg-brand-50 text-brand-700"><ShieldCheck className="h-5 w-5" /></span>
                     <div>
                       <p className="text-sm font-bold text-ink-950">{policy.policy_number}</p>
-                      <p className="text-xs text-ink-400">{policy.vehicle_summary?.registration_number} · {policy.product_name}</p>
+                      <p className="text-xs text-ink-400">{policy.vehicle_summary?.registration_number || "Non-motor policy"} · {policy.product_name}</p>
                     </div>
                   </div>
                   <div className="flex items-center gap-5 text-xs">
@@ -102,8 +130,11 @@ export default function CustomerDashboard() {
           ) : (
             <div className="surface flex flex-col items-start gap-3 p-6">
               <p className="text-sm font-semibold text-ink-900">No policy yet</p>
-              <p className="text-sm text-ink-500">Add a vehicle and request your first quotation. It takes less than two minutes.</p>
-              <Link to="/app/marketplace"><Button size="sm" icon={FileSearch}>Start a quotation</Button></Link>
+              <p className="text-sm text-ink-500">Add a vehicle and request your first motor quotation, or explore another insurance line as it becomes available.</p>
+              <div className="flex flex-wrap gap-2">
+                <Link to="/app/marketplace"><Button size="sm" icon={FileSearch}>Start a quotation</Button></Link>
+                <Link to="/app/marketplace"><Button size="sm" variant="secondary">Explore other lines</Button></Link>
+              </div>
             </div>
           )}
 
@@ -155,8 +186,16 @@ export default function CustomerDashboard() {
           <div className="mt-6 rounded-3xl bg-gradient-to-br from-brand-600 to-brand-800 p-5 text-white">
             <Sparkles className="h-6 w-6 text-lime-300" />
             <p className="mt-4 font-display text-lg font-bold">Not sure what cover you need?</p>
-            <p className="mt-1.5 text-xs leading-relaxed text-white/60">Use the insurance assistant to understand comprehensive, third-party and commercial cover before you buy.</p>
+            <p className="mt-1.5 text-xs leading-relaxed text-white/60">Explore all ten insurance lines, compare what is live today and register interest in the protection you need next.</p>
             <Link to="/app/marketplace" className="mt-4 inline-flex items-center gap-1 text-xs font-bold text-lime-300">Explore cover <ArrowRight className="h-3.5 w-3.5" /></Link>
+          </div>
+
+          <div className="surface mt-6 flex items-center justify-between gap-3 p-4">
+            <div>
+              <p className="text-xs font-bold text-ink-900">Successful payments</p>
+              <p className="mt-1 text-lg font-display font-bold text-ink-950">{formatCurrency(data.total_paid)}</p>
+            </div>
+            <span className="grid h-10 w-10 place-items-center rounded-xl bg-lime-300/40 text-ink-800"><Wallet className="h-5 w-5" /></span>
           </div>
         </div>
       </div>

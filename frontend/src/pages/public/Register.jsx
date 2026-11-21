@@ -190,9 +190,9 @@ export default function Register() {
           </div>
           {result?.verification_token ? (
             <div className="rounded-xl border border-ink-200 bg-ink-50 p-3">
-              <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-ink-400">Local verification token</p>
+              <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-ink-400">Development verification token</p>
               <p className="mt-1 break-all font-mono text-[11px] text-ink-600">{result.verification_token}</p>
-              <p className="mt-2 text-[10px] text-ink-400">Shown only while the backend is in DEBUG mode. Email is not configured locally.</p>
+              <p className="mt-2 text-[10px] text-ink-400">Shown only while the backend is in DEBUG mode. A verification link has also been emailed to you.</p>
             </div>
           ) : (
             <p className="text-xs text-ink-400">Check your inbox for the verification link.</p>

@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Layers, Pencil, Plus, ShieldCheck, Trash2 } from "lucide-react";
+import { Layers, Pencil, Plus, Send, ShieldCheck, Trash2, Undo2 } from "lucide-react";
 import api, { getErrorMessage, listData } from "../../api/client";
 import { useAuth } from "../../context/AuthContext";
 import { useToast } from "../../context/ToastContext";
@@ -9,9 +9,11 @@ import { formatCurrency, titleize } from "../../lib/format";
 import { Alert, Badge, Button, Input, Modal, PageLoader, PageHeader, Select, Textarea } from "../../components/ui";
 
 const emptyProduct = {
+  line: "",
   name: "",
   code: "",
   category: "comprehensive",
+  pricing_mode: "calculated",
   description: "",
   base_premium_rate: "5.0000",
   minimum_premium: "5000.00",
@@ -21,6 +23,7 @@ const emptyProduct = {
   min_vehicle_year: "1990",
   benefits: "",
   exclusions: "",
+  eligibility: "",
   terms: "",
   is_active: true,
 };
@@ -50,8 +53,14 @@ export default function Products() {
     queryFn: async () => (await api.get("/insurers/?page_size=100")).data,
     enabled: Boolean(orgId),
   });
+  const categories = useQuery({
+    queryKey: ["insurance-categories", "provider-products"],
+    queryFn: async () => (await api.get("/insurance-categories/?page_size=50")).data,
+  });
 
   const ownInsurer = useMemo(() => listData(insurers.data).find((insurer) => String(insurer.organization) === String(orgId)) || null, [insurers.data, orgId]);
+  const lineRows = useMemo(() => listData(categories.data), [categories.data]);
+  const defaultLine = useMemo(() => lineRows.find((line) => line.slug === "motor") || lineRows[0], [lineRows]);
   const rows = listData(products.data).filter((product) => {
     if (!search) return true;
     const term = search.toLowerCase();
@@ -63,6 +72,9 @@ export default function Products() {
       const payload = {
         ...form,
         insurer: ownInsurer?.id,
+        line: form.line || defaultLine?.id,
+        category: form.pricing_mode === "request_quote" ? "" : form.category,
+        pricing_mode: form.line === defaultLine?.id || !form.line ? form.pricing_mode : "request_quote",
         base_premium_rate: form.base_premium_rate,
         minimum_premium: form.minimum_premium,
         excess_amount: form.excess_amount,
@@ -99,6 +111,15 @@ export default function Products() {
     onError: (err) => setError(getErrorMessage(err)),
   });
 
+  const lifecycle = useMutation({
+    mutationFn: async ({ product, action }) => (await api.post(`/products/${product.id}/${action}/`)).data,
+    onSuccess: (_, variables) => {
+      queryClient.invalidateQueries({ queryKey: ["products"] });
+      toast.push(variables.action === "submit" ? "Product submitted for platform review." : "Product withdrawn.", "success");
+    },
+    onError: (err) => setError(getErrorMessage(err)),
+  });
+
   const addOption = useMutation({
     mutationFn: async () => (await api.post(`/products/${selected.id}/coverage-options/`, optionForm)).data,
     onSuccess: () => {
@@ -120,11 +141,13 @@ export default function Products() {
   });
 
   const coverage = selected ? listData(products.data).find((product) => product.id === selected.id)?.coverage_options || [] : [];
+  const formLine = lineRows.find((line) => String(line.id) === String(form.line)) || defaultLine;
+  const isMotorLine = formLine?.slug === "motor";
 
   function openCreate() {
     setError("");
     setEditing(null);
-    setForm(emptyProduct);
+    setForm({ ...emptyProduct, line: defaultLine?.id || "" });
     setModal("product");
   }
 
@@ -132,9 +155,11 @@ export default function Products() {
     setError("");
     setEditing(product);
     setForm({
+      line: product.line || defaultLine?.id || "",
       name: product.name,
       code: product.code,
-      category: product.category,
+      category: product.category || "comprehensive",
+      pricing_mode: product.pricing_mode || "calculated",
       description: product.description || "",
       base_premium_rate: product.base_premium_rate,
       minimum_premium: product.minimum_premium,
@@ -144,6 +169,7 @@ export default function Products() {
       min_vehicle_year: String(product.min_vehicle_year),
       benefits: (product.benefits || []).join("\n"),
       exclusions: (product.exclusions || []).join("\n"),
+      eligibility: product.eligibility || "",
       terms: product.terms || "",
       is_active: product.is_active,
     });
@@ -176,7 +202,7 @@ export default function Products() {
       <PageHeader
         eyebrow="Underwriting catalogue"
         title="Insurance products"
-        description="Define the motor products your organization sells, including rates, eligibility and optional covers."
+        description="Define products across the insurance lines your organisation is authorised to offer. Non-motor products require quotation rather than calculated pricing."
         actions={<Button icon={Plus} onClick={openCreate}>New product</Button>}
       />
 
@@ -194,21 +220,28 @@ export default function Products() {
               <div className="flex items-start justify-between gap-3">
                 <span className="grid h-10 w-10 place-items-center rounded-xl bg-brand-50 text-brand-700"><Layers className="h-5 w-5" /></span>
                 <div className="flex items-center gap-2">
-                  <Badge tone={product.is_active ? "green" : "gray"}>{product.is_active ? "Active" : "Inactive"}</Badge>
-                  <button onClick={() => openEdit(product)} className="rounded-lg p-1.5 text-ink-400 hover:bg-ink-50 hover:text-ink-900" aria-label="Edit"><Pencil className="h-3.5 w-3.5" /></button>
+                  <Badge tone={product.status === "published" ? "green" : product.status === "rejected" || product.status === "suspended" ? "red" : "amber"}>{titleize(product.status)}</Badge>
+                  {!["submitted", "under_review"].includes(product.status) && <button onClick={() => openEdit(product)} className="rounded-lg p-1.5 text-ink-400 hover:bg-ink-50 hover:text-ink-900" aria-label="Edit"><Pencil className="h-3.5 w-3.5" /></button>}
                   <button onClick={() => { setSelected(product); setError(""); setModal("delete"); }} className="rounded-lg p-1.5 text-ink-400 hover:bg-red-50 hover:text-red-600" aria-label="Delete"><Trash2 className="h-3.5 w-3.5" /></button>
                 </div>
               </div>
               <p className="mt-4 font-display text-base font-bold text-ink-950">{product.name}</p>
-              <p className="mt-1 text-xs text-ink-400">{product.code} · {titleize(product.category)}</p>
+              <p className="mt-1 text-xs text-ink-400">{product.code} · {product.line_name || titleize(product.category)}</p>
               <p className="mt-3 line-clamp-2 text-xs leading-relaxed text-ink-500">{product.description || "No description."}</p>
               <div className="mt-4 grid grid-cols-2 gap-3 rounded-xl bg-ink-50 p-3">
                 <div><p className="text-[10px] font-semibold uppercase tracking-wide text-ink-400">Rate</p><p className="mt-1 text-xs font-bold text-ink-900">{Number(product.base_premium_rate).toFixed(2)}%</p></div>
                 <div><p className="text-[10px] font-semibold uppercase tracking-wide text-ink-400">Min premium</p><p className="mt-1 text-xs font-bold text-ink-900">{formatCurrency(product.minimum_premium)}</p></div>
               </div>
-              <div className="mt-4 flex items-center justify-between">
+              {product.rejection_reason && <p className="mt-3 rounded-lg bg-red-50 p-2 text-[10px] leading-relaxed text-red-700">{product.rejection_reason}</p>}
+              {product.status === "draft" && <p className="mt-3 rounded-lg bg-ink-50 p-2 text-[10px] leading-relaxed text-ink-500">Draft products are private. Submit for platform review to publish.</p>}
+              {product.status === "under_review" && <p className="mt-3 rounded-lg bg-amber-50 p-2 text-[10px] leading-relaxed text-amber-700">Under platform review. Published edits require reapproval.</p>}
+              <div className="mt-4 flex items-center justify-between gap-2">
                 <span className="text-[11px] text-ink-400">{product.coverage_options?.length || 0} coverage options</span>
-                <button onClick={() => { setSelected(product); setError(""); setOptionForm(emptyOption); setModal("coverage"); }} className="text-xs font-bold text-brand-700 hover:underline">Manage covers</button>
+                <div className="flex items-center gap-2">
+                  {["draft", "information_required", "rejected", "withdrawn"].includes(product.status) && <Button size="sm" variant="secondary" icon={Send} onClick={() => lifecycle.mutate({ product, action: "submit" })}>Submit</Button>}
+                  {["approved", "published", "suspended", "under_review"].includes(product.status) && <Button size="sm" variant="secondary" icon={Undo2} onClick={() => lifecycle.mutate({ product, action: "withdraw" })}>Withdraw</Button>}
+                  <button onClick={() => { setSelected(product); setError(""); setOptionForm(emptyOption); setModal("coverage"); }} className="text-xs font-bold text-brand-700 hover:underline">Manage covers</button>
+                </div>
               </div>
             </div>
           ))}
@@ -235,24 +268,29 @@ export default function Products() {
             <Input label="Product name" required value={form.name} onChange={(event) => setForm((current) => ({ ...current, name: event.target.value }))} />
             <Input label="Product code" required value={form.code} onChange={(event) => setForm((current) => ({ ...current, code: event.target.value }))} placeholder="e.g. COMP-01" />
           </div>
-          <Select label="Category" value={form.category} onChange={(event) => setForm((current) => ({ ...current, category: event.target.value }))} options={PRODUCT_CATEGORIES.map((category) => ({ value: category.value || category, label: category.label || titleize(category.value || category) }))} />
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Select label="Insurance line" required value={form.line} onChange={(event) => { const line = lineRows.find((item) => String(item.id) === event.target.value); setForm((current) => ({ ...current, line: event.target.value, pricing_mode: line?.slug === "motor" ? current.pricing_mode : "request_quote" })); }} options={lineRows.map((line) => ({ value: line.id, label: `${line.name}${line.is_live ? " · live" : " · expanding"}` }))} placeholder="Choose an insurance line" />
+            <Select label="Pricing" value={form.pricing_mode} onChange={(event) => setForm((current) => ({ ...current, pricing_mode: event.target.value }))} options={[{ value: "calculated", label: "Calculated premium" }, { value: "request_quote", label: "Quotation required" }]} disabled={!isMotorLine} />
+          </div>
+          {isMotorLine ? <Select label="Motor cover type" required value={form.category} onChange={(event) => setForm((current) => ({ ...current, category: event.target.value }))} options={PRODUCT_CATEGORIES.map((category) => ({ value: category.value || category, label: category.label || titleize(category.value || category) }))} /> : <Alert tone="info">{formLine?.name || "This line"} products are listed for discovery and must use “Quotation required”. Online pricing and purchase are not available for this line yet.</Alert>}
           <Textarea label="Description" value={form.description} onChange={(event) => setForm((current) => ({ ...current, description: event.target.value }))} />
           <div className="grid gap-4 sm:grid-cols-3">
-            <Input label="Base rate (%)" type="number" step="0.0001" required value={form.base_premium_rate} onChange={(event) => setForm((current) => ({ ...current, base_premium_rate: event.target.value }))} />
+            <Input label={isMotorLine ? "Base rate (%)" : "Reference rate (%)"} type="number" step="0.0001" required value={form.base_premium_rate} onChange={(event) => setForm((current) => ({ ...current, base_premium_rate: event.target.value }))} />
             <Input label="Minimum premium" type="number" step="0.01" required value={form.minimum_premium} onChange={(event) => setForm((current) => ({ ...current, minimum_premium: event.target.value }))} />
             <Input label="Excess amount" type="number" step="0.01" required value={form.excess_amount} onChange={(event) => setForm((current) => ({ ...current, excess_amount: event.target.value }))} />
           </div>
-          <div className="grid gap-4 sm:grid-cols-3">
+          {isMotorLine && <div className="grid gap-4 sm:grid-cols-3">
             <Input label="Min vehicle value" type="number" step="0.01" value={form.min_vehicle_value} onChange={(event) => setForm((current) => ({ ...current, min_vehicle_value: event.target.value }))} />
             <Input label="Max vehicle value" type="number" step="0.01" value={form.max_vehicle_value} onChange={(event) => setForm((current) => ({ ...current, max_vehicle_value: event.target.value }))} />
             <Input label="Min vehicle year" type="number" value={form.min_vehicle_year} onChange={(event) => setForm((current) => ({ ...current, min_vehicle_year: event.target.value }))} />
-          </div>
+          </div>}
           <div className="grid gap-4 sm:grid-cols-2">
             <Textarea label="Benefits (one per line)" value={form.benefits} onChange={(event) => setForm((current) => ({ ...current, benefits: event.target.value }))} />
             <Textarea label="Exclusions (one per line)" value={form.exclusions} onChange={(event) => setForm((current) => ({ ...current, exclusions: event.target.value }))} />
           </div>
+          <Textarea label="Eligibility" value={form.eligibility} onChange={(event) => setForm((current) => ({ ...current, eligibility: event.target.value }))} placeholder="Who can buy this cover and any eligibility conditions." />
           <Textarea label="Terms" value={form.terms} onChange={(event) => setForm((current) => ({ ...current, terms: event.target.value }))} />
-          <label className="flex items-center gap-2 text-sm text-ink-700"><input type="checkbox" checked={form.is_active} onChange={(event) => setForm((current) => ({ ...current, is_active: event.target.checked }))} className="h-4 w-4 rounded border-ink-300 text-brand-600" /> Available for quoting</label>
+          <Alert tone="info">New and edited products are private until platform review is complete. Editing a published product automatically sends it back for reapproval.</Alert>
         </form>
       </Modal>
 

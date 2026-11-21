@@ -14,9 +14,102 @@ from apps.common.tests_utils import (
     make_user,
     make_vehicle,
 )
-from apps.insurance.models import Application, Policy, Product, Quotation, QuotationRequest
+from apps.insurance.models import (
+    Application,
+    CategoryInterest,
+    InsuranceCategory,
+    Policy,
+    Product,
+    Quotation,
+    QuotationRequest,
+)
 from apps.organizations.models import Membership, Organization
 from apps.payments.models import Payment
+
+
+class InsuranceCategoryTests(TestCase):
+    def setUp(self):
+        self.customer = make_user("catalogbuyer@example.com")
+        self.other = make_user("othercatalogbuyer@example.com")
+        self.provider = make_user("catalogprovider@example.com", role=User.Role.PROVIDER_ADMIN)
+        self.client_auth = auth_client(self.customer)
+
+    def test_catalog_lists_all_lines_with_honest_availability(self):
+        resp = self.client_auth.get("/api/v1/insurance-categories/")
+
+        self.assertEqual(resp.status_code, 200, resp.content)
+        data = resp.json()
+        self.assertEqual(data["count"], 10)
+        categories = {item["slug"]: item for item in data["results"]}
+        self.assertEqual(categories["motor"]["status"], "live")
+        self.assertTrue(categories["motor"]["is_live"])
+        self.assertEqual(categories["health"]["status"], "expanding")
+        self.assertFalse(categories["health"]["is_live"])
+        self.assertEqual(categories["motor"]["product_count"], 0)
+        self.assertEqual(categories["motor"]["insurer_count"], 0)
+
+    def test_catalog_detail_is_available_by_slug(self):
+        resp = self.client_auth.get("/api/v1/insurance-categories/travel/")
+
+        self.assertEqual(resp.status_code, 200, resp.content)
+        self.assertEqual(resp.json()["name"], "Travel")
+
+    def test_customer_can_register_interest_in_expanding_line(self):
+        category = InsuranceCategory.objects.get(slug="health")
+        resp = self.client_auth.post(
+            "/api/v1/category-interests/",
+            {
+                "category": str(category.id),
+                "details": {"cover_for": "family", "members": 4},
+                "message": "Please let me know when family cover is available.",
+            },
+            content_type="application/json",
+        )
+
+        self.assertEqual(resp.status_code, 201, resp.content)
+        data = resp.json()
+        self.assertEqual(data["customer"], str(self.customer.id))
+        self.assertEqual(data["category_slug"], "health")
+        self.assertEqual(data["status"], "received")
+        interest = CategoryInterest.objects.get(pk=data["id"])
+        self.assertEqual(interest.details["members"], 4)
+
+    def test_customer_cannot_register_interest_in_live_line(self):
+        category = InsuranceCategory.objects.get(slug="motor")
+        resp = self.client_auth.post(
+            "/api/v1/category-interests/",
+            {"category": str(category.id), "message": "Notify me."},
+            content_type="application/json",
+        )
+
+        self.assertEqual(resp.status_code, 400)
+        self.assertIn("category", resp.json()["error"]["details"])
+
+    def test_interest_list_is_isolated_by_customer(self):
+        category = InsuranceCategory.objects.get(slug="life")
+        own = CategoryInterest.objects.create(customer=self.customer, category=category)
+        CategoryInterest.objects.create(customer=self.other, category=category)
+
+        resp = self.client_auth.get("/api/v1/category-interests/")
+
+        self.assertEqual(resp.status_code, 200, resp.content)
+        self.assertEqual(resp.json()["count"], 1)
+        self.assertEqual(resp.json()["results"][0]["id"], str(own.id))
+
+    def test_provider_cannot_register_or_view_category_interest(self):
+        category = InsuranceCategory.objects.get(slug="property")
+        provider_client = auth_client(self.provider)
+
+        created = provider_client.post(
+            "/api/v1/category-interests/",
+            {"category": str(category.id), "message": "Provider interest."},
+            content_type="application/json",
+        )
+        listing = provider_client.get("/api/v1/category-interests/")
+
+        self.assertEqual(created.status_code, 403)
+        self.assertEqual(listing.status_code, 200)
+        self.assertEqual(listing.json()["count"], 0)
 
 
 class MarketplaceTests(TestCase):

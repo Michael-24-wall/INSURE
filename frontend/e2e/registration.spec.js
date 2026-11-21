@@ -14,6 +14,7 @@ test("customer can register, verify email and sign in", async ({ page }) => {
     ...account,
   });
   await login(page, { ...account, home: "/app" });
+  await expect(page.getByText("Protection for every part of life.")).toBeVisible();
   await expect(page.getByText("Your protection, all in one place.")).toBeVisible();
 });
 

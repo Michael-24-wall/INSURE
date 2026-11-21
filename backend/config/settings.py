@@ -25,6 +25,8 @@ if "test" in sys.argv:
     os.environ.setdefault("THROTTLE_WEBHOOK", "100000/minute")
     os.environ.setdefault("THROTTLE_AI", "100000/minute")
     os.environ.setdefault("THROTTLE_SEARCH", "100000/minute")
+    os.environ["EMAIL_BACKEND"] = "django.core.mail.backends.locmem.EmailBackend"
+    os.environ["NOTIFICATION_CHANNELS"] = "in_app"
 
 SECRET_KEY = env("DJANGO_SECRET_KEY", "dev-insecure-change-me-in-production")
 DEBUG = env_bool("DJANGO_DEBUG", True)
@@ -289,7 +291,20 @@ else:
     CACHES = {"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}}
 
 # Integration / secrets
+INSECURE_CREDENTIAL_ENCRYPTION_KEYS = {"", "change-me", "change-me-too"}
 CREDENTIAL_ENCRYPTION_KEY = env("CREDENTIAL_ENCRYPTION_KEY", "")
+CREDENTIAL_ENCRYPTION_PREVIOUS_KEYS = [
+    value.strip()
+    for value in env("CREDENTIAL_ENCRYPTION_PREVIOUS_KEYS", "").split(",")
+    if value.strip() and value.strip() not in INSECURE_CREDENTIAL_ENCRYPTION_KEYS
+]
+CREDENTIAL_ENCRYPTION_REQUIRED = env_bool("CREDENTIAL_ENCRYPTION_REQUIRED", not DEBUG)
+if CREDENTIAL_ENCRYPTION_REQUIRED and CREDENTIAL_ENCRYPTION_KEY in INSECURE_CREDENTIAL_ENCRYPTION_KEYS:
+    from django.core.exceptions import ImproperlyConfigured
+
+    raise ImproperlyConfigured(
+        "CREDENTIAL_ENCRYPTION_KEY must be a strong, unique value when CREDENTIAL_ENCRYPTION_REQUIRED is enabled."
+    )
 M_PESA_CONSUMER_KEY = env("M_PESA_CONSUMER_KEY", "")
 M_PESA_CONSUMER_SECRET = env("M_PESA_CONSUMER_SECRET", "")
 M_PESA_SHORTCODE = env("M_PESA_SHORTCODE", "")
@@ -330,6 +345,7 @@ DEFAULT_CURRENCY = env("DEFAULT_CURRENCY", "KES")
 
 # Caching TTL for dashboard aggregates.
 DASHBOARD_CACHE_SECONDS = int(env("DASHBOARD_CACHE_SECONDS", 60))
+MARKETPLACE_ANALYTICS_ENABLED = env_bool("MARKETPLACE_ANALYTICS_ENABLED", True)
 
 # TOTP two-factor authentication.
 TOTP_ISSUER = env("TOTP_ISSUER", "AutoInsure Connect")
@@ -355,6 +371,9 @@ AI_API_URL = env("AI_API_URL", "")
 AI_MODEL = env("AI_MODEL", "gpt-4o")
 
 FRONTEND_URL = env("FRONTEND_URL", "http://localhost:5173")
+SITE_URL = env("SITE_URL", "http://localhost:8000")
+SUPPORT_EMAIL = env("SUPPORT_EMAIL", "")
+ENABLE_SECURITY_ALERTS = env_bool("ENABLE_SECURITY_ALERTS", False)
 DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", "no-reply@autoinssure.local")
 EMAIL_BACKEND = env("EMAIL_BACKEND", "django.core.mail.backends.console.EmailBackend")
 EMAIL_HOST = env("EMAIL_HOST", "")

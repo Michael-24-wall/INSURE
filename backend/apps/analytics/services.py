@@ -1,11 +1,15 @@
+import hashlib
 from datetime import timedelta
 from decimal import Decimal
 
+from django.conf import settings
+from django.db import IntegrityError, transaction
 from django.db.models import Count, Q, Sum
 from django.db.models.functions import TruncMonth
 from django.utils import timezone
 
 from apps.accounts.models import User
+from apps.analytics.models import MarketplaceEvent
 from apps.claims.models import Claim
 from apps.insurance.models import Application, Insurer, Policy, Product, Quotation, QuotationRequest
 from apps.inspections.models import Inspection
@@ -110,6 +114,7 @@ def provider_dashboard(user):
         "inspections_scheduled": Inspection.objects.filter(
             organization_id__in=org_ids, status__in=["scheduled", "in_progress"]
         ).count(),
+        "marketplace_events": marketplace_event_summary(insurer_ids),
     }
 
 
@@ -190,6 +195,7 @@ def admin_dashboard():
             .annotate(count=Count("id"), premium=Sum("premium"))
             .order_by("-count")[:10]
         ],
+        "marketplace_events": marketplace_event_summary(),
         "policies_by_status": list(
             Policy.objects.values("status").annotate(count=Count("id")).order_by("status")
         ),
@@ -224,4 +230,111 @@ def financial_report(start=None, end=None, insurer_ids=None):
         "count": qs.count(),
         "by_method": [{"method": r["method"], "total": _money(r["total"]), "count": r["count"]} for r in by_method],
         "by_purpose": [{"purpose": r["purpose"], "total": _money(r["total"]), "count": r["count"]} for r in by_purpose],
+    }
+
+
+_SENSITIVE_METADATA_KEYS = {
+    "email",
+    "phone",
+    "registration_number",
+    "national_id",
+    "id_number",
+    "address",
+    "customer_name",
+    "customer_email",
+}
+
+
+def _hash_subject(value):
+    salted = f"{settings.SECRET_KEY}:{value}".encode()
+    return hashlib.sha256(salted).hexdigest()
+
+
+def _event_subject(request, user):
+    actor = user or getattr(request, "user", None)
+    if actor is not None and getattr(actor, "is_authenticated", False):
+        return _hash_subject(f"user:{actor.pk}")
+    session = getattr(request, "session", None)
+    session_key = getattr(session, "session_key", None) if session is not None else None
+    if session_key:
+        return _hash_subject(f"session:{session_key}")
+    visitor_id = request.META.get("HTTP_X_VISITOR_ID") if request is not None else None
+    if visitor_id:
+        return _hash_subject(f"visitor:{visitor_id}")
+    remote_addr = request.META.get("REMOTE_ADDR") if request is not None else None
+    if remote_addr:
+        return _hash_subject(f"network:{remote_addr}")
+    return _hash_subject("anonymous")
+
+
+def _clean_metadata(metadata):
+    return {
+        str(key): value
+        for key, value in (metadata or {}).items()
+        if str(key).lower() not in _SENSITIVE_METADATA_KEYS
+        and isinstance(value, (str, int, float, bool, type(None)))
+    }
+
+
+def record_marketplace_event(
+    event_type,
+    *,
+    request=None,
+    user=None,
+    product=None,
+    deal=None,
+    insurer=None,
+    dedupe_key=None,
+    metadata=None,
+):
+    """Record an actual marketplace event with idempotent, privacy-safe storage."""
+    if not getattr(settings, "MARKETPLACE_ANALYTICS_ENABLED", True):
+        return None
+    insurer = insurer or getattr(product, "insurer", None) or getattr(deal, "insurer", None)
+    subject_hash = _event_subject(request, user)
+    target = product or deal or insurer
+    target_key = f"{target.__class__.__name__}:{target.pk}" if target is not None else "marketplace"
+    dedupe_key = dedupe_key or f"{event_type}:{target_key}:{subject_hash}:{timezone.now().date().isoformat()}"
+    try:
+        with transaction.atomic():
+            event, _ = MarketplaceEvent.objects.get_or_create(
+                dedupe_key=dedupe_key,
+                defaults={
+                    "event_type": event_type,
+                    "product": product,
+                    "deal": deal,
+                    "insurer": insurer,
+                    "subject_hash": subject_hash,
+                    "metadata": _clean_metadata(metadata),
+                },
+            )
+            return event
+    except IntegrityError:
+        return MarketplaceEvent.objects.filter(dedupe_key=dedupe_key).first()
+
+
+def marketplace_event_summary(insurer_ids=None):
+    qs = MarketplaceEvent.objects.all()
+    if insurer_ids is not None:
+        qs = qs.filter(insurer_id__in=insurer_ids)
+    by_event_type = {
+        row["event_type"]: row["count"]
+        for row in qs.values("event_type").annotate(count=Count("id")).order_by("event_type")
+    }
+    return {
+        "source": "actual_events",
+        "total": qs.count(),
+        "by_event_type": by_event_type,
+        "by_product": list(
+            qs.filter(product__isnull=False)
+            .values("product_id", "product__name")
+            .annotate(count=Count("id"))
+            .order_by("-count", "product__name")[:10]
+        ),
+        "by_insurer": list(
+            qs.filter(insurer__isnull=False)
+            .values("insurer_id", "insurer__display_name")
+            .annotate(count=Count("id"))
+            .order_by("-count", "insurer__display_name")[:10]
+        ),
     }

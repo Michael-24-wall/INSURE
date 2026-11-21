@@ -67,8 +67,10 @@ class Command(BaseCommand):
         storage_backend = settings.STORAGES["default"]["BACKEND"]
         s3_ready = "s3" in storage_backend.lower()
         storage_missing = [] if s3_ready else ["S3-compatible private storage is not activated"]
-        insecure_encryption_keys = {"", "change-me", "change-me-too"}
-        encryption_ready = settings.CREDENTIAL_ENCRYPTION_KEY not in insecure_encryption_keys
+        encryption_ready = (
+            settings.CREDENTIAL_ENCRYPTION_KEY
+            not in settings.INSECURE_CREDENTIAL_ENCRYPTION_KEYS
+        )
         encryption_missing = [] if encryption_ready else ["CREDENTIAL_ENCRYPTION_KEY"]
 
         return {

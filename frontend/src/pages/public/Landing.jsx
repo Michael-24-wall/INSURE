@@ -1,4 +1,6 @@
-import { Link } from "react-router-dom";
+import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { Link, useNavigate } from "react-router-dom";
 import {
   ArrowRight,
   BadgeCheck,
@@ -10,12 +12,14 @@ import {
   Network,
   Plane,
   Ship,
+  Search,
   ShieldCheck,
   Sparkles,
   Store,
   Users,
   Wallet,
 } from "lucide-react";
+import api from "../../api/client";
 import { Brand } from "../../components/Brand";
 import { Button } from "../../components/ui";
 import { INSURANCE_LINES } from "../../lib/constants";
@@ -51,13 +55,36 @@ const capabilities = [
 ];
 
 export default function Landing() {
+  const navigate = useNavigate();
+  const [search, setSearch] = useState("");
+  const summary = useQuery({
+    queryKey: ["public-marketplace-summary"],
+    queryFn: async () => (await api.get("/public/marketplace/summary/")).data,
+  });
+  const categories = summary.data?.categories || [];
+  const lines = categories.length
+    ? categories.map((category) => ({
+        value: category.slug,
+        label: category.name,
+        description: category.tagline || category.description,
+        status: category.is_live ? "live" : "expanding",
+        product_count: category.product_count,
+      }))
+    : INSURANCE_LINES;
+  const stats = summary.data?.stats;
+
+  function submitSearch(event) {
+    event.preventDefault();
+    navigate(search.trim() ? `/marketplace?search=${encodeURIComponent(search.trim())}` : "/marketplace");
+  }
+
   return (
     <div className="bg-sand-50">
       <header className="sticky top-0 z-50 border-b border-ink-100/70 bg-sand-50/90 backdrop-blur-xl">
         <div className="mx-auto flex h-[74px] max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
           <Brand />
           <nav className="hidden items-center gap-7 text-sm font-semibold text-ink-500 md:flex">
-            <a href="#platform" className="hover:text-ink-950">Platform</a>
+            <Link to="/marketplace" className="hover:text-ink-950">Marketplace</Link>
             <a href="#lines" className="hover:text-ink-950">Insurance lines</a>
             <a href="#ecosystem" className="hover:text-ink-950">Ecosystem</a>
             <a href="#providers" className="hover:text-ink-950">For providers</a>
@@ -83,8 +110,15 @@ export default function Landing() {
             <p className="mt-6 max-w-xl text-lg leading-relaxed text-white/65">
               INSURECONNECT connects people, providers and partners across the insurance value chain — from discovery and advice to claims, settlement and renewal.
             </p>
-            <div className="mt-9 flex flex-wrap gap-3">
-              <Link to="/register"><Button variant="accent" size="lg">Explore insurance <ArrowRight className="h-4 w-4" /></Button></Link>
+            <form onSubmit={submitSearch} className="mt-8 flex max-w-xl flex-col gap-2 sm:flex-row">
+              <div className="relative flex-1">
+                <Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-400" />
+                <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search products, insurers or insurance lines" className="control h-12 border-0 pl-11 text-ink-950" aria-label="Search the public marketplace" />
+              </div>
+              <Button type="submit" variant="accent" size="lg" className="shrink-0">Search</Button>
+            </form>
+            <div className="mt-5 flex flex-wrap gap-3">
+              <Link to="/marketplace"><Button variant="dark" size="lg">Browse marketplace <ArrowRight className="h-4 w-4" /></Button></Link>
               <Link to="/register?type=provider"><Button variant="dark" size="lg">Connect your organisation</Button></Link>
             </div>
             <div className="mt-9 flex flex-wrap gap-x-6 gap-y-3 text-xs text-white/60">
@@ -117,7 +151,7 @@ export default function Landing() {
 
       <section className="border-b border-ink-100 bg-ink-950">
         <div className="mx-auto grid max-w-7xl grid-cols-2 divide-x divide-white/10 px-4 sm:px-6 md:grid-cols-4 lg:px-8">
-          {[["10", "insurance lines mapped"], ["1", "connected ecosystem"], ["24/7", "digital access"], ["100%", "auditable workflows"]].map(([value, label]) => (
+          {[[String(stats?.categories ?? 10), "insurance lines mapped"], [String(stats?.verified_insurers ?? "—"), "verified insurers"], [String(stats?.published_products ?? "—"), "published products"], ["100%", "auditable workflows"]].map(([value, label]) => (
             <div key={label} className="px-4 py-6 text-center sm:py-8">
               <p className="font-display text-2xl font-bold text-brand-300 sm:text-3xl">{value}</p>
               <p className="mt-1 text-[11px] text-white/45">{label}</p>
@@ -136,10 +170,10 @@ export default function Landing() {
             </p>
           </div>
           <div className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
-            {INSURANCE_LINES.map((line) => {
-              const Icon = lineIcons[line.value];
+            {lines.map((line) => {
+              const Icon = lineIcons[line.value] || ShieldCheck;
               return (
-                <div key={line.value} className={`rounded-3xl border p-5 ${line.status === "live" ? "border-brand-200 bg-brand-50/60" : "border-ink-100 bg-white"}`}>
+                <Link to={`/marketplace/${line.value}`} key={line.value} className={`group rounded-3xl border p-5 transition hover:-translate-y-0.5 hover:shadow-soft ${line.status === "live" ? "border-brand-200 bg-brand-50/60" : "border-ink-100 bg-white"}`}>
                   <div className="flex items-start justify-between gap-2">
                     <span className="grid h-10 w-10 place-items-center rounded-2xl bg-white text-brand-700 shadow-sm"><Icon className="h-5 w-5" /></span>
                     <span className={`rounded-full px-2 py-1 text-[9px] font-bold uppercase tracking-wide ${line.status === "live" ? "bg-brand-700 text-white" : "bg-ink-100 text-ink-500"}`}>
@@ -147,8 +181,9 @@ export default function Landing() {
                     </span>
                   </div>
                   <h3 className="mt-5 font-display text-base font-bold text-ink-950">{line.label}</h3>
-                  <p className="mt-2 text-xs leading-relaxed text-ink-500">{line.description}</p>
-                </div>
+                  <p className="mt-2 line-clamp-3 text-xs leading-relaxed text-ink-500">{line.description}</p>
+                  <p className="mt-3 flex items-center gap-1 text-[10px] font-bold text-brand-700">{line.product_count ? `${line.product_count} products` : "Discover"} <ArrowRight className="h-3 w-3 transition group-hover:translate-x-0.5" /></p>
+                </Link>
               );
             })}
           </div>

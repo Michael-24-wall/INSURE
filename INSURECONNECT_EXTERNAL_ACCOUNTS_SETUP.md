@@ -16,7 +16,7 @@ This guide covers sandbox/test accounts for M-Pesa Daraja, Flutterwave, email de
 | --- | --- | --- | --- | --- |
 | M-Pesa Daraja | Safaricom Daraja developer account and sandbox app | Consumer key, consumer secret, business shortcode, Lipa na M-Pesa passkey | Public HTTPS URL ending `/api/v1/payments/mpesa/callback/` | Sandbox account not created here |
 | Flutterwave | Flutterwave sandbox/test account | Secret key, public key, webhook secret hash | Public HTTPS URL ending `/api/v1/payments/card/callback/` | Sandbox account not created here |
-| Email | SMTP sandbox or test inbox provider | SMTP host, port, username, password, TLS/SSL settings, sender address | Not applicable | Not configured here |
+| Email | SMTP sandbox or test inbox provider | SMTP host, port, username, password, TLS/SSL settings, sender address | Not applicable | Local SMTP configured in untracked `.env` |
 | SMS | SMS provider account | Provider name, API base URL, API key, sender ID | Delivery callback if supported | Blocked: no provider adapter exists |
 | Private storage | S3-compatible object-storage account or bucket | Endpoint, region, bucket, access key, secret key, private ACL policy | Not applicable | Blocked pending approval and dependency setup |
 
@@ -45,11 +45,13 @@ This guide covers sandbox/test accounts for M-Pesa Daraja, Flutterwave, email de
 
 1. Create a sandbox SMTP account or use a local mail-capture service.
 2. Set `EMAIL_BACKEND=django.core.mail.backends.smtp.EmailBackend`.
-3. Set `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD`, `EMAIL_USE_TLS`, `EMAIL_USE_SSL`, and `DEFAULT_FROM_EMAIL`.
-4. Add `email` to `NOTIFICATION_CHANNELS` only when the test mailbox is ready.
-5. Verify a test email is received. Never send to real customers.
+3. Set `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD`, `EMAIL_USE_TLS`, `EMAIL_USE_SSL`, `EMAIL_TIMEOUT`, and `DEFAULT_FROM_EMAIL`.
+4. Set `FRONTEND_URL` to the public React app URL used in verification and reset links. Set `SITE_URL` to the canonical application URL and `SUPPORT_EMAIL` to the support inbox.
+5. Set `ENABLE_SECURITY_ALERTS=True` to email the account after password changes and password resets.
+6. Add `email` to `NOTIFICATION_CHANNELS` only when the test mailbox is ready.
+7. Verify a test email is received. Never send to real customers.
 
-Local development keeps the console email backend. E2E keeps the safe local defaults and does not require an external mailbox.
+Keep SMTP credentials in an untracked `.env` or secret manager. Unit tests force the locmem email backend and E2E forces the console backend, so neither can send external email.
 
 ## SMS delivery
 

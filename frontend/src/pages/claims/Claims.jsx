@@ -92,7 +92,7 @@ export default function Claims() {
         alt="Claims assessment"
         eyebrow={isCustomer ? "Claims support" : "Claims workspace"}
         title={isCustomer ? "Your claims" : "Claims"}
-        text={isCustomer ? "Report an incident, upload evidence and track the assessment." : "Review, assess, approve and settle motor claims."}
+        text={isCustomer ? "Report an incident, upload evidence and track the assessment." : "Review, assess, approve and settle insurance claims."}
         actions={isCustomer ? <Button icon={Plus} onClick={() => { setError(""); setOpen(true); }}>Submit a claim</Button> : null}
         className="mb-6"
       />
@@ -122,7 +122,7 @@ export default function Claims() {
         rows={rows}
         columns={[
           { header: "Claim", cell: (row) => <div><p className="text-xs font-bold text-ink-900">{row.claim_number}</p><p className="mt-0.5 text-[10px] text-ink-400">{formatDate(row.incident_date)}</p></div> },
-          { header: "Vehicle", cell: (row) => <div><p className="text-xs font-semibold text-ink-800">{row.vehicle_summary?.registration_number}</p><p className="mt-0.5 text-[10px] text-ink-400">{row.insurer_name}</p></div> },
+          { header: "Protection", cell: (row) => <div><p className="text-xs font-semibold text-ink-800">{row.vehicle_summary?.registration_number || "Non-motor claim"}</p><p className="mt-0.5 text-[10px] text-ink-400">{row.insurer_name}</p></div> },
           { header: "Type", cell: (row) => <span className="text-xs capitalize text-ink-600">{row.claim_type?.replace(/_/g, " ")}</span> },
           { header: "Claimed", cell: (row) => <span className="text-xs font-bold text-ink-900">{formatCurrency(row.amount_claimed)}</span> },
           { header: "Approved", cell: (row) => <span className="text-xs font-semibold text-ink-700">{row.approved_amount ? formatCurrency(row.approved_amount) : "—"}</span> },

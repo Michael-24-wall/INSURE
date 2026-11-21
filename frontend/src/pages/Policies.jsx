@@ -43,7 +43,7 @@ export default function Policies() {
       <PageHeader
         eyebrow={isProvider ? "Policy register" : isAgent ? "Client book" : "Your protection"}
         title="Policies"
-        description={isProvider ? "Issued policies for your insurer, including renewals and claims exposure." : isAgent ? "Policies linked to your agency book and commission records." : "Your active and historical motor policies in one place."}
+        description={isProvider ? "Issued policies for your insurer, including renewals and claims exposure." : isAgent ? "Policies linked to your agency book and commission records." : "Your active and historical insurance policies in one place."}
       />
       <div className="mb-6 grid gap-4 sm:grid-cols-3">
         <Stat icon={ShieldCheck} label="Active policies" value={counts.data?.active ?? "—"} tone="lime" />
@@ -67,7 +67,7 @@ export default function Policies() {
         rows={rows}
         columns={[
           { header: "Policy", cell: (row) => <div><p className="text-xs font-bold text-ink-900">{row.policy_number}</p><p className="mt-0.5 text-[10px] text-ink-400">{row.insurer_name}</p></div> },
-          { header: "Vehicle", cell: (row) => <div><p className="text-xs font-semibold text-ink-800">{row.vehicle_summary?.registration_number}</p><p className="mt-0.5 text-[10px] text-ink-400">{row.vehicle_summary?.make} {row.vehicle_summary?.model}</p></div> },
+          { header: "Protection", cell: (row) => <div><p className="text-xs font-semibold text-ink-800">{row.vehicle_summary?.registration_number || "Non-motor policy"}</p><p className="mt-0.5 text-[10px] text-ink-400">{row.vehicle_summary ? `${row.vehicle_summary.make} ${row.vehicle_summary.model}` : row.product_name}</p></div> },
           { header: "Cover period", cell: (row) => <span className="text-xs text-ink-600">{formatDate(row.start_date)} – {formatDate(row.end_date)}</span> },
           { header: "Premium", cell: (row) => <span className="text-xs font-bold text-ink-900">{formatCurrency(row.premium)}</span> },
           { header: "Expiry", cell: (row) => <span className={`text-xs font-semibold ${row.days_to_expiry <= 30 ? "text-amber-600" : "text-ink-600"}`}>{row.days_to_expiry < 0 ? "Expired" : `${row.days_to_expiry} days`}</span> },

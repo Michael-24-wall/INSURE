@@ -90,6 +90,15 @@ def push_quotation_request_to_integrations(request_id):
 
 
 @shared_task
+def refresh_insurer_compliance():
+    """Expire lapsed insurer licences, class authorisations, products and deals."""
+    from .lifecycle import refresh_compliance
+
+    refresh_compliance()
+    return True
+
+
+@shared_task
 def send_renewal_reminders():
     """Notify policyholders of policies expiring within the reminder window."""
     today = timezone.now().date()
