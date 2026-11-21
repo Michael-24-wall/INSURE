@@ -7,7 +7,7 @@ export function ProtectedRoute({ roles }) {
   const location = useLocation();
 
   if (loading) return <PageLoader />;
-  if (!isAuthenticated) return <Navigate to="/login" replace state={{ from: location.pathname }} />;
+  if (!isAuthenticated) return <Navigate to="/login" replace state={{ from: `${location.pathname}${location.search}` }} />;
   if (roles && !roles.includes(user.role)) return <Navigate to={homePath} replace />;
   return <Outlet />;
 }

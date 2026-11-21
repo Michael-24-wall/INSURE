@@ -293,5 +293,9 @@ def _post_commission_ledger(commission, currency):
 def insurer_for_user(user):
     from apps.organizations.models import Membership
 
-    org_ids = Membership.objects.filter(user=user, is_active=True).values_list("organization_id", flat=True)
+    org_ids = Membership.objects.filter(
+        user=user,
+        is_active=True,
+        status=Membership.Status.ACTIVE,
+    ).values_list("organization_id", flat=True)
     return Insurer.objects.filter(organization_id__in=org_ids).first()

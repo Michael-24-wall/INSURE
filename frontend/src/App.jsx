@@ -19,6 +19,8 @@ import ProviderDashboard from "./pages/provider/ProviderDashboard";
 import Products from "./pages/provider/Products";
 import ProviderSettings from "./pages/provider/ProviderSettings";
 import ProviderBusinessNetwork from "./pages/provider/BusinessNetwork";
+import Workforce from "./pages/provider/Workforce";
+import AcceptInvitation from "./pages/AcceptInvitation";
 import InspectorDashboard from "./pages/inspector/InspectorDashboard";
 import AgentDashboard from "./pages/agent/AgentDashboard";
 import Commissions from "./pages/agent/Commissions";
@@ -68,6 +70,7 @@ export default function App() {
         <Route element={<AppShell />}>
           <Route path="/notifications" element={<Notifications />} />
           <Route path="/profile" element={<Profile />} />
+          <Route path="/invitations/accept" element={<AcceptInvitation />} />
 
           <Route element={<ProtectedRoute roles={CUSTOMER} />}>
             <Route path="/app" element={<CustomerDashboard />} />
@@ -88,6 +91,7 @@ export default function App() {
           <Route element={<ProtectedRoute roles={PROVIDER} />}>
             <Route path="/provider" element={<ProviderDashboard />} />
             <Route path="/provider/network" element={<ProviderBusinessNetwork />} />
+            <Route path="/provider/workforce" element={<Workforce />} />
             <Route path="/provider/products" element={<Products />} />
             <Route path="/provider/quotes" element={<Quotations />} />
             <Route path="/provider/quotes/:id" element={<QuotationDetail />} />

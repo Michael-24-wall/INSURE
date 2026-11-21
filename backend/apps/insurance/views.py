@@ -19,6 +19,7 @@ from apps.common.scoping import user_insurer_ids
 from apps.common.utils import generate_reference
 from apps.notifications.services import notify, notify_many
 from apps.organizations.models import Membership, Organization
+from apps.organizations.permissions import has_insurer_permission, has_org_permission
 
 from .models import Application, CoverageOption, Insurer, Policy, Product, Quotation, QuotationRequest
 from .serializers import (
@@ -38,7 +39,11 @@ from .services import generate_quotes, issue_policy, select_quotation
 
 
 def org_members(organization, roles=None):
-    qs = Membership.objects.filter(organization=organization, is_active=True).select_related("user")
+    qs = Membership.objects.filter(
+        organization=organization,
+        is_active=True,
+        status=Membership.Status.ACTIVE,
+    ).select_related("user")
     if roles:
         qs = qs.filter(role__in=roles)
     return [m.user for m in qs]
@@ -126,6 +131,14 @@ class ProductViewSet(viewsets.ModelViewSet):
             raise PermissionDenied("You are not attached to an insurer organization.")
         return ins
 
+    def _assert_manage(self, product):
+        user = self.request.user
+        if is_platform_admin(user):
+            return
+        if product.insurer_id not in user_insurer_ids(user):
+            raise PermissionDenied("Not allowed to manage this product.")
+        if not has_insurer_permission(user, product.insurer, "products", write=True):
+            raise PermissionDenied("Your insurer role cannot manage products.")
     def perform_create(self, serializer):
         user = self.request.user
         if user.role not in {User.Role.PROVIDER_ADMIN, User.Role.PROVIDER_STAFF, User.Role.ADMIN, User.Role.SUPER_ADMIN}:
@@ -133,6 +146,8 @@ class ProductViewSet(viewsets.ModelViewSet):
         insurer = serializer.validated_data.get("insurer")
         if not is_platform_admin(user):
             insurer = self._own_insurer()
+            if not has_insurer_permission(user, insurer, "products", write=True):
+                raise PermissionDenied("Your insurer role cannot create products.")
         if not insurer:
             raise ValidationError({"insurer": "Insurer is required."})
         product = serializer.save(insurer=insurer)
@@ -140,9 +155,8 @@ class ProductViewSet(viewsets.ModelViewSet):
 
     def perform_update(self, serializer):
         product = self.get_object()
+        self._assert_manage(product)
         user = self.request.user
-        if not is_platform_admin(user) and product.insurer_id not in user_insurer_ids(user):
-            raise PermissionDenied("Not allowed to update this product.")
         if not is_platform_admin(user) and "insurer" in serializer.validated_data:
             serializer.validated_data.pop("insurer")
         instance = serializer.save()
@@ -151,8 +165,7 @@ class ProductViewSet(viewsets.ModelViewSet):
         log_action(user, "product.updated", instance, changes={"version": instance.version})
 
     def perform_destroy(self, instance):
-        if not is_platform_admin(self.request.user) and instance.insurer_id not in user_insurer_ids(self.request.user):
-            raise PermissionDenied("Not allowed to delete this product.")
+        self._assert_manage(instance)
         instance.delete()
 
     @action(detail=True, methods=["get", "post"], url_path="coverage-options")
@@ -160,8 +173,7 @@ class ProductViewSet(viewsets.ModelViewSet):
         product = self.get_object()
         if request.method == "GET":
             return Response(CoverageOptionSerializer(product.coverage_options.all(), many=True).data)
-        if not is_platform_admin(request.user) and product.insurer_id not in user_insurer_ids(request.user):
-            raise PermissionDenied("Not allowed.")
+        self._assert_manage(product)
         serializer = CoverageOptionSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         serializer.save(product=product)
@@ -170,8 +182,7 @@ class ProductViewSet(viewsets.ModelViewSet):
     @action(detail=True, methods=["delete"], url_path=r"coverage-options/(?P<option_id>[^/.]+)")
     def delete_coverage_option(self, request, pk=None, option_id=None):
         product = self.get_object()
-        if not is_platform_admin(request.user) and product.insurer_id not in user_insurer_ids(request.user):
-            raise PermissionDenied("Not allowed.")
+        self._assert_manage(product)
         option = get_object_or_404(CoverageOption, pk=option_id, product=product)
         option.delete()
         return Response(status=status.HTTP_204_NO_CONTENT)

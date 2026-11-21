@@ -66,7 +66,11 @@ def user_org_ids(user):
     from apps.organizations.models import Membership
 
     return list(
-        Membership.objects.filter(user=user, is_active=True).values_list("organization_id", flat=True)
+        Membership.objects.filter(
+            user=user,
+            is_active=True,
+            status=Membership.Status.ACTIVE,
+        ).values_list("organization_id", flat=True)
     )
 
 

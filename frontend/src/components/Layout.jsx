@@ -49,14 +49,7 @@ const customerNav = [
 
 const providerNav = [
   { to: "/provider", label: "Overview", icon: LayoutDashboard, end: true },
-  { to: "/provider/network", label: "Business network", icon: Network },
-  { to: "/provider/products", label: "Products", icon: Package },
-  { to: "/provider/quotes", label: "Quote requests", icon: FileSearch },
-  { to: "/provider/applications", label: "Applications", icon: ClipboardList },
-  { to: "/provider/policies", label: "Policies", icon: ShieldCheck },
-  { to: "/claims", label: "Claims", icon: TriangleAlert },
-  { to: "/provider/payments", label: "Payments", icon: Wallet },
-  { to: "/inspections", label: "Inspections", icon: CalendarCheck },
+  { to: "/provider/workforce", label: "Workforce", icon: Users, permission: "workforce" },
 ];
 
 const dealerNav = [
@@ -91,9 +84,12 @@ const agentNav = [
   { to: "/agent/commissions", label: "Commissions", icon: ReceiptText },
 ];
 
-function navForRole(role) {
+function navForRole(role, memberships = []) {
   if (role === "customer") return customerNav;
-  if (["provider_admin", "provider_staff"].includes(role)) return providerNav;
+  if (["provider_admin", "provider_staff"].includes(role)) {
+    const permissions = memberships[0]?.permissions || [];
+    return providerNav.filter((item) => !item.permission || permissions.includes(item.permission));
+  }
   if (["dealer_admin", "dealer_staff"].includes(role)) return dealerNav;
   if (role === "inspector") return inspectorNav;
   if (role === "claims_officer") return claimsNav;
@@ -135,6 +131,7 @@ const pageTitles = {
   "/app/claims": "Claims",
   "/app/payments": "Payments",
   "/provider": "Provider overview",
+  "/provider/workforce": "Workforce & permissions",
   "/provider/products": "Products",
   "/provider/quotes": "Quote requests",
   "/provider/applications": "Applications",
@@ -158,6 +155,7 @@ const pageTitles = {
   "/provider/network": "Business network",
   "/notifications": "Notifications",
   "/profile": "Profile",
+  "/invitations/accept": "Organisation invitation",
 };
 
 export function AppShell() {
@@ -168,7 +166,8 @@ export function AppShell() {
   const [assistantOpen, setAssistantOpen] = useState(false);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
 
-  const nav = useMemo(() => navForRole(user?.role), [user?.role]);
+  const nav = useMemo(() => navForRole(user?.role, user?.memberships), [user?.role, user?.memberships]);
+  const canViewWorkforce = (user?.memberships || []).some((membership) => membership.permissions?.includes("workforce"));
   const title = titleFor(location.pathname);
 
   const { data: unread } = useQuery({
@@ -327,9 +326,16 @@ export function AppShell() {
                       <UserRound className="h-4 w-4" /> Profile & security
                     </Link>
                     {["provider_admin", "provider_staff"].includes(user?.role) && (
-                      <Link to="/provider/settings" className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm text-ink-600 hover:bg-ink-50">
-                        <Building2 className="h-4 w-4" /> Organization
-                      </Link>
+                      <>
+                        <Link to="/provider/settings" className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm text-ink-600 hover:bg-ink-50">
+                          <Building2 className="h-4 w-4" /> Organization
+                        </Link>
+                        {canViewWorkforce && (
+                          <Link to="/provider/workforce" className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm text-ink-600 hover:bg-ink-50">
+                            <Users className="h-4 w-4" /> Workforce
+                          </Link>
+                        )}
+                      </>
                     )}
                     <button onClick={handleLogout} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm text-red-600 hover:bg-red-50">
                       <LogOut className="h-4 w-4" /> Sign out

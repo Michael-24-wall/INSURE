@@ -82,16 +82,32 @@ class MeSerializer(serializers.ModelSerializer):
         read_only_fields = ("id", "email", "role", "email_verified", "totp_enabled", "is_active", "created_at")
 
     def get_memberships(self, obj):
-        return [
-            {
-                "organization_id": str(m.organization_id),
-                "organization_name": m.organization.name,
-                "organization_type": m.organization.organization_type,
-                "role": m.role,
-                "is_active": m.is_active,
-            }
-            for m in Membership.objects.filter(user=obj, is_active=True).select_related("organization")
-        ]
+        from apps.organizations.models import Membership
+        from apps.organizations.permissions import permission_levels_for_role, permissions_for_role
+
+        rows = []
+        memberships = Membership.objects.filter(
+            user=obj,
+            is_active=True,
+            status=Membership.Status.ACTIVE,
+        ).select_related("organization", "department")
+        for membership in memberships:
+            rows.append(
+                {
+                    "organization_id": str(membership.organization_id),
+                    "organization_name": membership.organization.name,
+                    "organization_type": membership.organization.organization_type,
+                    "role": membership.role,
+                    "status": membership.status,
+                    "is_active": membership.is_active,
+                    "department_id": str(membership.department_id) if membership.department_id else None,
+                    "department_name": membership.department.name if membership.department else None,
+                    "job_title": membership.job_title,
+                    "permissions": permissions_for_role(membership.role),
+                    "permission_levels": permission_levels_for_role(membership.role),
+                }
+            )
+        return rows
 
 
 class CustomerRegisterSerializer(serializers.Serializer):

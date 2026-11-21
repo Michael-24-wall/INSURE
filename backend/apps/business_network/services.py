@@ -23,7 +23,10 @@ def user_dealer_org(user):
         return None
     membership = (
         Membership.objects.filter(
-            user=user, is_active=True, organization__organization_type=Organization.Type.DEALER
+            user=user,
+            is_active=True,
+            status=Membership.Status.ACTIVE,
+            organization__organization_type=Organization.Type.DEALER,
         )
         .select_related("organization")
         .first()
@@ -43,7 +46,11 @@ def user_insurer(user):
 
 def org_member_users(organization):
     return list(
-        Membership.objects.filter(organization=organization, is_active=True).select_related("user").values_list("user", flat=True)
+        Membership.objects.filter(
+            organization=organization,
+            is_active=True,
+            status=Membership.Status.ACTIVE,
+        ).select_related("user").values_list("user", flat=True)
     )
 
 

@@ -72,6 +72,7 @@ class ClaimViewSet(viewsets.ModelViewSet):
                 for m in Membership.objects.filter(
                     organization_id=claim.policy.insurer.organization_id,
                     is_active=True,
+                    status=Membership.Status.ACTIVE,
                     user__role__in=[User.Role.CLAIMS_OFFICER, User.Role.PROVIDER_ADMIN],
                 ).select_related("user")
             ]
@@ -154,6 +155,7 @@ class ClaimViewSet(viewsets.ModelViewSet):
         officers = Membership.objects.filter(
             organization_id=claim.policy.insurer.organization_id,
             is_active=True,
+            status=Membership.Status.ACTIVE,
             user__role__in=[User.Role.CLAIMS_OFFICER, User.Role.PROVIDER_ADMIN],
         ).select_related("user")
         for m in officers:

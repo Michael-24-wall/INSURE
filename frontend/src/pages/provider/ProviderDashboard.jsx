@@ -9,14 +9,18 @@ import {
   Package,
   ShieldCheck,
   TriangleAlert,
+  Users,
   Wallet,
 } from "lucide-react";
 import api, { listData } from "../../api/client";
+import { useAuth } from "../../context/AuthContext";
 import { formatCurrency, formatDateTime, titleize } from "../../lib/format";
 import { DashboardHero } from "../../components/Hero";
 import { Alert, Button, Input, PageLoader, SectionTitle, Stat, StatusBadge } from "../../components/ui";
 
 export default function ProviderDashboard() {
+  const { user } = useAuth();
+  const canViewWorkforce = (user?.memberships || []).some((membership) => membership.permissions?.includes("workforce"));
   const [period, setPeriod] = useState({ start: "", end: "" });
   const dashboard = useQuery({
     queryKey: ["dashboard", "provider"],
@@ -74,6 +78,7 @@ export default function ProviderDashboard() {
           <>
             <Link to="/provider/quotes"><Button variant="secondary" icon={FileSearch}>Quote requests</Button></Link>
             <Link to="/provider/products"><Button icon={Package}>Manage products</Button></Link>
+            {canViewWorkforce && <Link to="/provider/workforce"><Button variant="secondary" icon={Users}>Workforce</Button></Link>}
           </>
         }
       />

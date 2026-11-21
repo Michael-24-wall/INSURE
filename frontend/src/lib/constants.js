@@ -10,6 +10,26 @@ export const ROLES = {
   ADMIN: "admin",
   SUPER_ADMIN: "super_admin",
 };
+export const MEMBERSHIP_ROLES = [
+  { value: "owner", label: "Organisation Owner" },
+  { value: "admin", label: "Insurer Administrator" },
+  { value: "hr_manager", label: "HR / Team Manager" },
+  { value: "broker_relationship_manager", label: "Broker Relationship Manager" },
+  { value: "customer_service", label: "Customer Service Representative" },
+  { value: "product_manager", label: "Product Manager" },
+  { value: "underwriter", label: "Underwriter" },
+  { value: "sales_manager", label: "Sales Manager" },
+  { value: "finance_officer", label: "Finance Officer" },
+  { value: "analyst", label: "Read-only Analyst" },
+  { value: "claims", label: "Claims Officer" },
+  { value: "agent", label: "Agent" },
+  { value: "inspector", label: "Inspector" },
+  { value: "staff", label: "Staff" },
+];
+
+export const MEMBERSHIP_ROLE_LABELS = Object.fromEntries(
+  MEMBERSHIP_ROLES.map((role) => [role.value, role.label])
+);
 
 export const ROLE_LABELS = {
   customer: "Customer",

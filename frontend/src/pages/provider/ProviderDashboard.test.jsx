@@ -11,6 +11,10 @@ vi.mock("../../api/client", () => ({
   listData: (payload) => payload?.results ?? [],
 }));
 
+vi.mock("../../context/AuthContext", () => ({
+  useAuth: () => ({ user: { memberships: [] } }),
+}));
+
 import { useQuery } from "@tanstack/react-query";
 import ProviderDashboard from "./ProviderDashboard";
 
