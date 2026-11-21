@@ -17,6 +17,7 @@ urlpatterns = [
     path("api/v1/auth/", include("apps.accounts.urls")),
     path("api/v1/organizations/", include("apps.organizations.urls")),
     path("api/v1/broker-network/", include("apps.broker_network.urls")),
+    path("api/v1/customer-attribution/", include("apps.customer_attribution.urls")),
     path("api/v1/business-network/", include("apps.business_network.urls")),
     path("api/v1/vehicles/", include("apps.vehicles.urls")),
     path("api/v1/", include("apps.insurance.urls")),

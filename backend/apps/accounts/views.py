@@ -8,6 +8,7 @@ from django.db import transaction
 from django.utils import timezone
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
+from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework_simplejwt.tokens import RefreshToken
 
 from .tokens import VersionedTokenObtainPairSerializer
@@ -17,6 +18,12 @@ from rest_framework.throttling import AnonRateThrottle
 from rest_framework.views import APIView
 
 from apps.common.models import is_platform_admin
+from apps.customer_attribution.models import REFERRAL_CONSENT_TEXT, REFERRAL_CONSENT_VERSION
+from apps.customer_attribution.services import (
+    GENERIC_REFERRAL_ERROR,
+    create_customer_referral,
+    record_validation_attempt,
+)
 from apps.common.permissions import IsPlatformAdmin
 from apps.common.utils import client_ip, safe_enqueue
 from apps.notifications.services import notify
@@ -68,11 +75,15 @@ def _auth_response(user):
     }
 
 
-def _register_response(user, verification_token):
+def _register_response(user, verification_token, referral_summary=None, referral_warning=None):
     body = {
         "user": UserPublicSerializer(user).data,
         "message": "Account created. Verify your email to activate all features.",
     }
+    if referral_summary:
+        body["referral"] = referral_summary
+    if referral_warning:
+        body["referral_warning"] = referral_warning
     # In debug/sandbox the verification token is surfaced to allow local testing
     # without a configured mail transport. It is never exposed in production.
     if settings.DEBUG:
@@ -89,9 +100,55 @@ class CustomerRegisterView(APIView):
         serializer = CustomerRegisterSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         user, vt = serializer.save()
+
+        raw_code = str(request.data.get("referral_code") or request.data.get("ref") or "").strip()
+        insurer = request.data.get("insurer") or None
+        consent_granted = str(request.data.get("consent_to_referral_attribution", "")).lower() in {
+            "true",
+            "1",
+            "yes",
+            "on",
+        }
+        referral_summary = None
+        referral_warning = None
+        if raw_code:
+            if not consent_granted:
+                record_validation_attempt(request, raw_code, "consent_not_granted", "registration")
+                referral_warning = (
+                    "A referral code was supplied, but broker attribution consent was not recorded. "
+                    "Registration continued without broker attribution."
+                )
+            else:
+                consent = {
+                    "granted": True,
+                    "method": "digital_registration",
+                    "text": REFERRAL_CONSENT_TEXT,
+                    "reference": REFERRAL_CONSENT_VERSION,
+                }
+                try:
+                    referral, attribution = create_customer_referral(
+                        user,
+                        raw_code,
+                        consent,
+                        request=request,
+                        insurer=insurer,
+                        endpoint="registration",
+                    )
+                    referral_summary = {
+                        "broker_name": attribution.broker.display_name,
+                        "insurer_name": attribution.insurer.display_name,
+                        "reference": referral.reference,
+                        "status": attribution.status,
+                    }
+                except (ValidationError, PermissionDenied):
+                    referral_warning = GENERIC_REFERRAL_ERROR
+
         notify(user, "Welcome to AutoInsure Connect", "Your customer account has been created.", "account")
         transaction.on_commit(lambda: safe_enqueue(send_verification_email, user.id, str(vt.token)))
-        return Response(_register_response(user, vt), status=status.HTTP_201_CREATED)
+        return Response(
+            _register_response(user, vt, referral_summary, referral_warning),
+            status=status.HTTP_201_CREATED,
+        )
 
 
 class ProviderRegisterView(APIView):
@@ -133,6 +190,9 @@ class DealerRegisterView(APIView):
         transaction.on_commit(lambda: safe_enqueue(send_verification_email, user.id, str(vt.token)))
         body = _register_response(user, vt)
         body["organization"] = {"id": str(org.id), "name": org.name, "type": org.organization_type, "status": org.status}
+        return Response(body, status=status.HTTP_201_CREATED)
+
+
 class BrokerRegisterView(APIView):
     permission_classes = [AllowAny]
     throttle_classes = [AuthThrottle]

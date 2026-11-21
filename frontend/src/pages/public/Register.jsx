@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { Building2, CheckCircle2, ShieldCheck, UserRound } from "lucide-react";
 import api, { getErrorMessage } from "../../api/client";
@@ -42,6 +42,39 @@ export default function Register() {
   const [verified, setVerified] = useState(false);
   const navigate = useNavigate();
   const toast = useToast();
+  const referralCode = searchParams.get("ref") || searchParams.get("referral_code") || "";
+  const referralInsurer = searchParams.get("insurer") || "";
+  const [referralDetail, setReferralDetail] = useState(null);
+  const [referralError, setReferralError] = useState("");
+  const [referralLoading, setReferralLoading] = useState(false);
+  const [consentToAttribution, setConsentToAttribution] = useState(false);
+
+  useEffect(() => {
+    if (!referralCode || type !== "customer") {
+      setReferralDetail(null);
+      setReferralError("");
+      return;
+    }
+    let active = true;
+    setReferralLoading(true);
+    setReferralError("");
+    api
+      .get(`/customer-attribution/public/referrals/${encodeURIComponent(referralCode)}/`, {
+        params: referralInsurer ? { insurer: referralInsurer } : {},
+      })
+      .then(({ data }) => {
+        if (active) setReferralDetail(data);
+      })
+      .catch(() => {
+        if (active) setReferralError("This referral link is invalid or no longer active. You can still register directly.");
+      })
+      .finally(() => {
+        if (active) setReferralLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [referralCode, referralInsurer, type]);
 
   function update(field, value) {
     setForm((current) => ({ ...current, [field]: value }));
@@ -56,12 +89,14 @@ export default function Register() {
       const payload = { ...form };
       if (type === "customer") {
         ["organization_name", "trading_name", "registration_number", "tax_id", "organization_email", "organization_phone", "website", "address", "country", "county", "description", "position", "broker_type", "license_number", "license_expiry_date"].forEach((field) => delete payload[field]);
+        payload.referral_code = referralCode;
+        payload.insurer = referralInsurer;
+        payload.consent_to_referral_attribution = consentToAttribution;
       }
       if (type === "broker") {
         ["trading_name", "tax_id", "organization_email", "organization_phone", "website", "description", "position"].forEach((field) => delete payload[field]);
         if (payload.broker_type === "individual") delete payload.organization_name;
         if (!payload.license_expiry_date) delete payload.license_expiry_date;
-        ["organization_name", "trading_name", "registration_number", "tax_id", "organization_email", "organization_phone", "website", "address", "country", "county", "description", "position"].forEach((field) => delete payload[field]);
       }
       const { data } = await api.post(endpoint, payload);
       setResult({ ...data, type });
@@ -126,6 +161,21 @@ export default function Register() {
 
       <form onSubmit={onSubmit} className="mt-5 space-y-4">
         {error && <Alert>{error}</Alert>}
+        {type === "customer" && referralCode && referralLoading && (
+          <div className="rounded-2xl border border-brand-100 bg-brand-50 px-4 py-3 text-xs text-brand-900">
+            Checking your referral link…
+          </div>
+        )}
+        {type === "customer" && referralCode && referralError && <Alert>{referralError}</Alert>}
+        {type === "customer" && referralDetail && (
+          <div className="rounded-2xl border border-brand-100 bg-brand-50 p-4 text-xs leading-relaxed text-brand-900">
+            <p className="font-bold uppercase tracking-[0.08em] text-brand-700">Broker referral</p>
+            <p className="mt-1">
+              {referralDetail.broker_name} referred you for {referralDetail.insurer_name}.
+            </p>
+            {referralDetail.label && <p className="mt-1 text-brand-700">{referralDetail.label}</p>}
+          </div>
+        )}
         <div className="grid gap-4 sm:grid-cols-2">
           <Input label="First name" required value={form.first_name} onChange={(event) => update("first_name", event.target.value)} />
           <Input label="Last name" required value={form.last_name} onChange={(event) => update("last_name", event.target.value)} />
@@ -193,8 +243,26 @@ export default function Register() {
             </p>
           </div>
         )}
+
+        {type === "customer" && referralDetail && (
+          <label className="flex items-start gap-2.5 rounded-2xl border border-ink-100 bg-white p-3 text-xs leading-relaxed text-ink-600">
+            <input
+              type="checkbox"
+              checked={consentToAttribution}
+              onChange={(event) => setConsentToAttribution(event.target.checked)}
+              className="mt-0.5 h-4 w-4 rounded border-ink-300 text-brand-600 focus:ring-brand-500"
+              aria-label="Consent to broker attribution"
+            />
+            <span>
+              I agree that AutoInsure Connect may record the broker who referred me and share my name, contact details,
+              insurer selection, and quotation/application status with that broker and the selected insurer for this
+              insurance enquiry.
+            </span>
+          </label>
+        )}
+
         <label className="flex items-start gap-2.5 text-xs leading-relaxed text-ink-500">
-          <input type="checkbox" required className="mt-0.5 h-4 w-4 rounded border-ink-300 text-brand-600 focus:ring-brand-500" />
+          <input type="checkbox" required className="mt-0.5 h-4 w-4 rounded border-ink-300 text-brand-600 focus:ring-brand-500" aria-label="Platform terms" />
           <span>I agree to the platform terms and confirm that the information provided is accurate.</span>
         </label>
 
@@ -238,6 +306,10 @@ export default function Register() {
               {type === "broker" && result?.broker_profile && (
                 <p className="mt-2 text-xs">Broker number: <span className="font-semibold">{result.broker_profile.broker_number}</span> · Status: {result.broker_profile.status}</p>
               )}
+              {result?.referral && (
+                <p className="mt-2 text-xs">Broker attribution: <span className="font-semibold">{result.referral.broker_name}</span> · {result.referral.insurer_name}</p>
+              )}
+              {result?.referral_warning && <p className="mt-2 text-xs text-orange-700">{result.referral_warning}</p>}
             </div>
           </div>
           {result?.verification_token ? (

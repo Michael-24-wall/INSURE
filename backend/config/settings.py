@@ -70,6 +70,7 @@ INSTALLED_APPS = [
     "apps.accounts",
     "apps.organizations",
     "apps.broker_network",
+    "apps.customer_attribution",
     "apps.business_network",
     "apps.vehicles",
     "apps.insurance",
@@ -199,6 +200,8 @@ REST_FRAMEWORK = {
         "webhook": env("THROTTLE_WEBHOOK", "300/minute"),
         "ai": env("THROTTLE_AI", "30/minute"),
         "search": env("THROTTLE_SEARCH", "300/hour"),
+        "referral": env("THROTTLE_REFERRAL", "12/hour"),
+        "referral_user": env("THROTTLE_REFERRAL_USER", "60/hour"),
     },
 }
 

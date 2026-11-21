@@ -10,6 +10,7 @@ from rest_framework.views import APIView
 from apps.audit.services import log_action
 from apps.common.files import protected_file_response
 from apps.common.models import is_platform_admin, user_org_ids
+from apps.customer_attribution.services import broker_referral_counts
 from apps.insurance.models import Insurer
 from apps.organizations.permissions import has_org_permission
 
@@ -404,6 +405,7 @@ class BrokerDashboardView(APIView):
                         "verified_documents": documents.filter(
                             status=BrokerDocument.Status.VERIFIED
                         ).count(),
+                        **broker_referral_counts(broker),
                     },
                     "active_insurers": [
                         {

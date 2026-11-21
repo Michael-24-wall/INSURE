@@ -16,6 +16,7 @@ from apps.accounts.models import User
 from apps.analytics.services import record_marketplace_event
 from apps.audit.services import log_action
 from apps.common.models import is_platform_admin, user_org_ids
+from apps.customer_attribution.services import record_workflow_attribution
 from apps.common.permissions import IsPlatformAdmin
 from apps.common.scoping import user_insurer_ids
 from apps.common.utils import generate_reference
@@ -603,6 +604,7 @@ class QuotationRequestViewSet(viewsets.ModelViewSet):
 
         transaction.on_commit(lambda: safe_enqueue(push_quotation_request_to_integrations, req.id))
         log_action(self.request.user, "quotation_request.created", req)
+        record_workflow_attribution(quotation_request=req)
         record_marketplace_event(
             "quote_request",
             request=self.request,
@@ -1021,6 +1023,7 @@ class ApplicationViewSet(viewsets.ModelViewSet):
             raise PermissionDenied("Only customers can create applications.")
         app = serializer.save()
         log_action(self.request.user, "application.created", app)
+        record_workflow_attribution(application=app)
         notify(
             app.customer,
             "Application draft created",
@@ -1058,6 +1061,7 @@ class ApplicationViewSet(viewsets.ModelViewSet):
         )
         qreq.status = QuotationRequest.Status.CONVERTED
         qreq.save(update_fields=["status"])
+        record_workflow_attribution(application=application)
         notify(
             customer,
             "Application started on your behalf",
@@ -1110,6 +1114,7 @@ class ApplicationViewSet(viewsets.ModelViewSet):
         )
         qreq.status = QuotationRequest.Status.CONVERTED
         qreq.save(update_fields=["status"])
+        record_workflow_attribution(application=application)
         notify(
             qreq.customer,
             "Application started by your dealership",

@@ -1,5 +1,6 @@
 from decimal import Decimal
 
+from django.core.exceptions import ObjectDoesNotExist
 from django.utils import timezone
 from rest_framework import serializers
 
@@ -248,7 +249,25 @@ class ProductDealSerializer(serializers.ModelSerializer):
         if discount_type == ProductDeal.DiscountType.PERCENTAGE and discount_value is not None and discount_value > 100:
             raise serializers.ValidationError({"discount_value": "Percentage discount cannot exceed 100."})
         return attrs
-class QuotationRequestSerializer(serializers.ModelSerializer):
+
+
+class BrokerAttributionMixin:
+    def get_broker_attribution(self, obj):
+        try:
+            record = obj.attribution_record
+        except ObjectDoesNotExist:
+            return None
+        return {
+            "source": record.source,
+            "referral_source": record.referral_source,
+            "broker_name": record.broker.display_name if record.broker_id else None,
+            "broker_number": record.broker.broker_number if record.broker_id else None,
+            "attribution_reference": record.attribution.reference if record.attribution_id else None,
+            "consent_reference": record.consent_reference,
+        }
+
+
+class QuotationRequestSerializer(BrokerAttributionMixin, serializers.ModelSerializer):
     customer_name = serializers.CharField(source="customer.full_name", read_only=True)
     customer_email = serializers.EmailField(source="customer.email", read_only=True)
     dealership_name = serializers.CharField(source="dealership.name", read_only=True)
@@ -256,6 +275,7 @@ class QuotationRequestSerializer(serializers.ModelSerializer):
     vehicle_summary = serializers.SerializerMethodField()
     quotation_count = serializers.SerializerMethodField()
     lowest_premium = serializers.SerializerMethodField()
+    broker_attribution = serializers.SerializerMethodField()
     is_expired = serializers.BooleanField(read_only=True)
 
     def get_quotation_count(self, obj):
@@ -269,15 +289,15 @@ class QuotationRequestSerializer(serializers.ModelSerializer):
             "vehicle_summary", "product", "insurer", "insurer_name", "coverage_type", "sum_insured",
             "desired_start_date", "notes", "status", "insurer_notes", "clarification_note",
             "clarification_requested_at", "reviewed_by", "reviewed_at", "expires_at", "is_expired",
-            "quotation_count", "lowest_premium", "dealership", "dealership_name", "dealership_branch",
-            "partnership", "consent", "created_at", "updated_at",
+            "quotation_count", "lowest_premium", "broker_attribution", "dealership", "dealership_name",
+            "dealership_branch", "partnership", "consent", "created_at", "updated_at",
         )
         read_only_fields = (
             "id", "request_number", "customer", "status", "insurer", "insurer_notes",
             "clarification_note", "clarification_requested_at", "reviewed_by", "reviewed_at",
             "expires_at", "is_expired", "created_at", "updated_at", "vehicle_summary",
-            "quotation_count", "lowest_premium", "dealership", "dealership_branch", "partnership",
-            "consent",
+            "quotation_count", "lowest_premium", "broker_attribution", "dealership", "dealership_branch",
+            "partnership", "consent",
         )
 
     def get_vehicle_summary(self, obj):
@@ -303,6 +323,7 @@ class QuotationRequestSerializer(serializers.ModelSerializer):
         if request and request.user.role == User.Role.CUSTOMER and vehicle.owner_id != request.user.id:
             raise serializers.ValidationError("You can only request quotations for your own vehicles.")
         return vehicle
+
     def validate_product(self, product):
         if product and (
             not product.is_marketplace_visible
@@ -399,7 +420,8 @@ class QuotationCreateSerializer(serializers.Serializer):
             raise serializers.ValidationError({"product": "This request was directed to another insurer."})
         return attrs
 
-class ApplicationSerializer(serializers.ModelSerializer):
+
+class ApplicationSerializer(BrokerAttributionMixin, serializers.ModelSerializer):
     customer_name = serializers.CharField(source="customer.full_name", read_only=True)
     customer_email = serializers.EmailField(source="customer.email", read_only=True)
     insurer_name = serializers.CharField(source="quotation.insurer.display_name", read_only=True)
@@ -409,6 +431,7 @@ class ApplicationSerializer(serializers.ModelSerializer):
     premium = serializers.DecimalField(source="quotation.premium", max_digits=14, decimal_places=2, read_only=True)
     sum_insured = serializers.DecimalField(source="quotation.sum_insured", max_digits=14, decimal_places=2, read_only=True)
     vehicle_summary = serializers.SerializerMethodField()
+    broker_attribution = serializers.SerializerMethodField()
     policy_id = serializers.SerializerMethodField()
 
     class Meta:
@@ -417,13 +440,13 @@ class ApplicationSerializer(serializers.ModelSerializer):
             "id", "application_number", "customer", "customer_name", "customer_email",
             "quotation", "quotation_number", "insurer_name", "insurer_id", "product_name",
             "premium", "sum_insured", "vehicle", "vehicle_summary", "status", "submitted_at",
-            "reviewed_by", "reviewed_at", "review_notes", "provider_reference", "policy_id",
+            "broker_attribution", "reviewed_by", "reviewed_at", "review_notes", "provider_reference", "policy_id",
             "created_at", "updated_at",
         )
         read_only_fields = (
             "id", "application_number", "customer", "vehicle", "status", "submitted_at",
             "reviewed_by", "reviewed_at", "review_notes", "provider_reference", "created_at", "updated_at",
-            "vehicle_summary",
+            "vehicle_summary", "broker_attribution",
         )
 
     def get_vehicle_summary(self, obj):

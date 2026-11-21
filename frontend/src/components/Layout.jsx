@@ -12,6 +12,7 @@ import {
   FileSearch,
   Gauge,
   LayoutDashboard,
+  Link2,
   LogOut,
   Menu,
   Network,
@@ -19,6 +20,7 @@ import {
   ReceiptText,
   ScrollText,
   Settings,
+  ShieldAlert,
   ShieldCheck,
   Store,
   Tag,
@@ -47,6 +49,7 @@ const customerNav = [
   { to: "/app/claims", label: "Claims", icon: TriangleAlert },
   { to: "/app/payments", label: "Payments", icon: Wallet },
   { to: "/app/vehicles", label: "My vehicles", icon: Car },
+  { to: "/app/attribution", label: "Broker attribution", icon: ShieldCheck },
 ];
 
 const providerNav = [
@@ -65,6 +68,7 @@ const dealerNav = [
 ];
 const brokerNav = [
   { to: "/broker", label: "Overview", icon: LayoutDashboard, end: true },
+  { to: "/broker/referrals", label: "Customer referrals", icon: Link2 },
   { to: "/broker/applications", label: "Insurer applications", icon: FileSearch },
   { to: "/broker/appointments", label: "Appointments", icon: ShieldCheck },
   { to: "/broker/documents", label: "Documents", icon: ScrollText },
@@ -87,6 +91,7 @@ const adminNav = [
   { to: "/admin/verification", label: "Insurer verification", icon: BadgeCheck },
   { to: "/admin/products", label: "Product approvals", icon: Package },
   { to: "/admin/deals", label: "Deal approvals", icon: Tag },
+  { to: "/admin/attribution", label: "Attribution oversight", icon: ShieldAlert },
   { to: "/claims", label: "Claims", icon: TriangleAlert },
   { to: "/inspections", label: "Inspections", icon: CalendarCheck },
   { to: "/admin/audit", label: "Audit log", icon: ScrollText },
@@ -146,6 +151,7 @@ const pageTitles = {
   "/app/policies": "Policies",
   "/app/claims": "Claims",
   "/app/payments": "Payments",
+  "/app/attribution": "Broker attribution",
   "/provider": "Provider overview",
   "/provider/workforce": "Workforce & permissions",
   "/provider/brokers": "Broker network",
@@ -172,6 +178,7 @@ const pageTitles = {
   "/agent/policies": "Policies",
   "/agent/commissions": "Commissions",
   "/broker": "Broker overview",
+  "/broker/referrals": "Customer referrals",
   "/broker/applications": "Insurer applications",
   "/broker/appointments": "Appointments",
   "/broker/documents": "Broker documents",

@@ -1,6 +1,6 @@
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { ClipboardList, FileCheck2, ShieldCheck, TriangleAlert } from "lucide-react";
+import { ClipboardList, FileCheck2, Link2, ShieldCheck, TriangleAlert } from "lucide-react";
 import api, { getErrorMessage } from "../../api/client";
 import { Alert, Button, PageHeader, PageLoader, Stat, StatusBadge } from "../../components/ui";
 
@@ -30,6 +30,9 @@ export default function BrokerDashboard() {
         description="Track verification, insurer applications and appointment status in one place."
         actions={
           <div className="flex flex-wrap gap-2">
+            <Link to="/broker/referrals">
+              <Button variant="secondary" icon={Link2}>Referrals</Button>
+            </Link>
             <Link to="/broker/applications">
               <Button variant="brand">Apply to an insurer</Button>
             </Link>
@@ -49,6 +52,7 @@ export default function BrokerDashboard() {
         <Stat icon={ClipboardList} label="Applications" value={counts.applications || 0} tone="brand" />
         <Stat icon={FileCheck2} label="Pending applications" value={counts.pending_applications || 0} tone="amber" />
         <Stat icon={ShieldCheck} label="Active appointments" value={counts.active_appointments || 0} tone="blue" />
+        <Stat icon={Link2} label="Customer referrals" value={counts.total_referrals || 0} tone="amber" />
         <Stat icon={FileCheck2} label="Verified documents" value={`${counts.verified_documents || 0}/${counts.documents || 0}`} tone="brand" />
       </div>
 

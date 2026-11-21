@@ -50,6 +50,8 @@ export function backendEnv(extra = {}) {
     THROTTLE_WEBHOOK: "100000/minute",
     THROTTLE_AI: "100000/minute",
     THROTTLE_SEARCH: "100000/minute",
+    THROTTLE_REFERRAL: "100000/minute",
+    THROTTLE_REFERRAL_USER: "100000/minute",
     ...extra,
   };
 }

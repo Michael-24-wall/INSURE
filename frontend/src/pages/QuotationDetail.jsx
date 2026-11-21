@@ -298,6 +298,13 @@ export default function QuotationDetail() {
               <DetailItem label="Expires">{formatDate(req.expires_at)}</DetailItem>
               <DetailItem label="Quotes received">{req.quotation_count}</DetailItem>
             </div>
+            {req.broker_attribution && (
+              <div className="mt-4 rounded-xl border border-brand-100 bg-brand-50 p-3 text-xs leading-relaxed text-brand-900">
+                <p className="font-bold uppercase tracking-[0.08em] text-brand-700">Broker attribution</p>
+                <p className="mt-1">{req.broker_attribution.broker_name || "No broker"} · {req.broker_attribution.source.replaceAll("_", " ")}</p>
+                {req.broker_attribution.attribution_reference && <p className="mt-1 text-brand-800/80">Reference {req.broker_attribution.attribution_reference}</p>}
+              </div>
+            )}
             {req.notes && <div className="mt-4 rounded-xl bg-ink-50 p-3 text-xs leading-relaxed text-ink-600">{req.notes}</div>}
             {req.insurer_notes && (
               <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs leading-relaxed text-amber-900">

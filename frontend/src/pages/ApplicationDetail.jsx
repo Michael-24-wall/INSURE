@@ -176,6 +176,13 @@ export default function ApplicationDetail() {
               <DetailItem label="Created">{formatDate(app.created_at)}</DetailItem>
               <DetailItem label="Submitted">{formatDate(app.submitted_at)}</DetailItem>
             </div>
+            {app.broker_attribution && (
+              <div className="mt-5 rounded-xl border border-brand-100 bg-brand-50 p-3.5 text-xs leading-relaxed text-brand-900">
+                <p className="font-bold uppercase tracking-[0.08em] text-brand-700">Broker attribution</p>
+                <p className="mt-1">{app.broker_attribution.broker_name || "No broker"} · {app.broker_attribution.source.replaceAll("_", " ")}</p>
+                {app.broker_attribution.attribution_reference && <p className="mt-1 text-brand-800/80">Reference {app.broker_attribution.attribution_reference}</p>}
+              </div>
+            )}
             {app.review_notes && <div className="mt-5 rounded-xl border border-amber-200 bg-amber-50 p-3.5 text-xs leading-relaxed text-amber-900"><strong>Reviewer notes:</strong> {app.review_notes}</div>}
           </div>
 

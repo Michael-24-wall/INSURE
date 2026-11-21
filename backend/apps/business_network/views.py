@@ -16,6 +16,7 @@ from rest_framework.views import APIView
 from apps.accounts.models import User
 from apps.audit.services import log_action
 from apps.common.models import is_platform_admin, user_org_ids
+from apps.customer_attribution.services import record_workflow_attribution
 from apps.common.scoping import user_insurer_ids
 from apps.common.utils import generate_reference
 from apps.insurance.models import Application, Insurer, Quotation, QuotationRequest
@@ -447,6 +448,7 @@ class DealerQuotationRequestView(APIView):
             expires_at=timezone.now() + timedelta(days=14),
         )
         generate_quotes(req, insurer_ids=[insurer.id])
+        record_workflow_attribution(quotation_request=req)
         notify_org(
             insurer.organization,
             "New dealer quotation request",

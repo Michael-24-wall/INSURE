@@ -18,6 +18,7 @@ import VerifyEmail from "./pages/public/VerifyEmail";
 import NotFound from "./pages/public/NotFound";
 
 import CustomerDashboard from "./pages/customer/CustomerDashboard";
+import CustomerAttribution from "./pages/customer/CustomerAttribution";
 import Vehicles from "./pages/customer/Vehicles";
 import VehicleDetail from "./pages/customer/VehicleDetail";
 import Marketplace from "./pages/customer/Marketplace";
@@ -30,6 +31,7 @@ import ProviderBusinessNetwork from "./pages/provider/BusinessNetwork";
 import ProviderBrokerManagement from "./pages/provider/BrokerManagement";
 import Workforce from "./pages/provider/Workforce";
 import BrokerDashboard from "./pages/broker/BrokerDashboard";
+import BrokerReferrals from "./pages/broker/BrokerReferrals";
 import BrokerApplications from "./pages/broker/BrokerApplications";
 import BrokerAppointments from "./pages/broker/BrokerAppointments";
 import BrokerDocuments from "./pages/broker/BrokerDocuments";
@@ -43,6 +45,7 @@ import AdminOrganizations from "./pages/admin/Organizations";
 import AdminVerification from "./pages/admin/Verification";
 import AdminProductModeration from "./pages/admin/ProductModeration";
 import AdminDealModeration from "./pages/admin/DealModeration";
+import AdminAttribution from "./pages/admin/Attribution";
 import AuditLog from "./pages/admin/AuditLog";
 import AdminSettings from "./pages/admin/Settings";
 
@@ -111,6 +114,7 @@ export default function App() {
             <Route path="/app/claims" element={<Claims />} />
             <Route path="/app/claims/:id" element={<ClaimDetail />} />
             <Route path="/app/payments" element={<Payments />} />
+            <Route path="/app/attribution" element={<CustomerAttribution />} />
           </Route>
 
           <Route element={<ProtectedRoute roles={PROVIDER} />}>
@@ -146,6 +150,7 @@ export default function App() {
 
           <Route element={<ProtectedRoute roles={BROKER} />}>
             <Route path="/broker" element={<BrokerDashboard />} />
+            <Route path="/broker/referrals" element={<BrokerReferrals />} />
             <Route path="/broker/applications" element={<BrokerApplications />} />
             <Route path="/broker/appointments" element={<BrokerAppointments />} />
             <Route path="/broker/documents" element={<BrokerDocuments />} />
@@ -165,6 +170,7 @@ export default function App() {
             <Route path="/admin/verification" element={<AdminVerification />} />
             <Route path="/admin/products" element={<AdminProductModeration />} />
             <Route path="/admin/deals" element={<AdminDealModeration />} />
+            <Route path="/admin/attribution" element={<AdminAttribution />} />
             <Route path="/admin/audit" element={<AuditLog />} />
             <Route path="/admin/settings" element={<AdminSettings />} />
           </Route>
