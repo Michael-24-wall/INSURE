@@ -63,6 +63,8 @@ import AdminVerification from "./pages/admin/Verification";
 import AdminProductModeration from "./pages/admin/ProductModeration";
 import AdminCatalog from "./pages/admin/CatalogAdmin";
 import AdminDynamicQuotationModeration from "./pages/admin/DynamicQuotationModeration";
+import UnderwritingQueue from "./pages/underwriting/UnderwritingQueue";
+import UnderwritingCase from "./pages/underwriting/UnderwritingCase";
 import AdminDealModeration from "./pages/admin/DealModeration";
 import AdminAttribution from "./pages/admin/Attribution";
 import AuditLog from "./pages/admin/AuditLog";
@@ -128,6 +130,8 @@ export default function App() {
           <Route path="/invitations/accept" element={<AcceptInvitation />} />
 
             <Route path="/app/quotations" element={<DynamicQuotationReview />} />
+            <Route path="/app/underwriting" element={<UnderwritingQueue />} />
+            <Route path="/app/underwriting/:id" element={<UnderwritingCase />} />
             <Route path="/app/quotations/compare" element={<DynamicQuotationCompare />} />
           <Route path="/app/quotations/:id" element={<DynamicQuotationDetail />} />
 
@@ -166,6 +170,8 @@ export default function App() {
             <Route path="/provider/quotes" element={<Quotations />} />
             <Route path="/provider/quotes/:id" element={<QuotationDetail />} />
             <Route path="/provider/quotations" element={<DynamicQuotationReview />} />
+            <Route path="/provider/underwriting" element={<UnderwritingQueue />} />
+            <Route path="/provider/underwriting/:id" element={<UnderwritingCase />} />
             <Route path="/provider/quotation-config" element={<DynamicQuotationConfig />} />
             <Route path="/provider/applications" element={<Applications />} />
             <Route path="/provider/applications/:id" element={<ApplicationDetail />} />
@@ -199,6 +205,8 @@ export default function App() {
             <Route path="/broker" element={<BrokerDashboard />} />
             <Route path="/broker/referrals" element={<BrokerReferrals />} />
             <Route path="/broker/applications" element={<BrokerApplications />} />
+            <Route path="/broker/underwriting" element={<UnderwritingQueue />} />
+            <Route path="/broker/underwriting/:id" element={<UnderwritingCase />} />
             <Route path="/broker/appointments" element={<BrokerAppointments />} />
             <Route path="/broker/documents" element={<BrokerDocuments />} />
             <Route path="/broker/analytics" element={<EnterpriseDashboard dashboardType="broker" title="Broker performance" description="Referral funnel and policy outcomes across appointed insurers." />} />
@@ -220,6 +228,8 @@ export default function App() {
             <Route path="/admin/products" element={<AdminProductModeration />} />
             <Route path="/admin/catalog" element={<AdminCatalog />} />
             <Route path="/admin/quotation-config" element={<AdminDynamicQuotationModeration />} />
+            <Route path="/admin/underwriting" element={<UnderwritingQueue />} />
+            <Route path="/admin/underwriting/:id" element={<UnderwritingCase />} />
             <Route path="/admin/deals" element={<AdminDealModeration />} />
             <Route path="/admin/attribution" element={<AdminAttribution />} />
             <Route path="/admin/audit" element={<AuditLog />} />
