@@ -11,6 +11,7 @@ export const ROLES = {
   ADMIN: "admin",
   SUPER_ADMIN: "super_admin",
 };
+
 export const MEMBERSHIP_ROLES = [
   { value: "owner", label: "Organisation Owner" },
   { value: "admin", label: "Insurer Administrator" },
@@ -153,6 +154,7 @@ export const STATUS_LABELS = {
   expired: "Expired",
   cancelled: "Cancelled",
   under_review: "Under review",
+  resubmitted: "Resubmitted",
   information_required: "Information required",
   info_required: "Info required",
   more_info: "More info required",
@@ -175,6 +177,8 @@ export const STATUS_LABELS = {
   in_progress: "In progress",
   completed: "Completed",
   verified: "Verified",
+  replaced: "Replaced",
+  replacement_required: "Replacement required",
   published: "Published",
   suspended: "Suspended",
   paid: "Paid",

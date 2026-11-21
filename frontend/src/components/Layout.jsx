@@ -63,14 +63,20 @@ const providerNav = [
   { to: "/provider/crm/team", label: "CRM team workload", icon: Users, permission: "team" },
   { to: "/provider/workforce", label: "Workforce", icon: Users, permission: "workforce" },
   { to: "/provider/brokers", label: "Brokers", icon: ShieldCheck, permission: "brokers" },
+  { to: "/provider/network", label: "Business network", icon: Network, permission: "deals" },
   { to: "/provider/onboarding", label: "Verification", icon: ShieldCheck, permission: "onboarding" },
   { to: "/provider/products", label: "Products", icon: Package, permission: "products" },
   { to: "/provider/catalog/products", label: "Multi-line catalogue", icon: Layers, permission: "products" },
   { to: "/provider/deals", label: "Deals", icon: Tag, permission: "deals" },
+  { to: "/provider/quotes", label: "Quote requests", icon: FileSearch, permission: "quotations" },
   { to: "/provider/quotations", label: "Dynamic quotations", icon: FileSearch, permission: "quotations" },
   { to: "/provider/quotation-config", label: "Quotation configuration", icon: Layers, permission: "products" },
   { to: "/provider/underwriting", label: "Underwriting", icon: ClipboardList, permission: "applications" },
+  { to: "/provider/applications", label: "Applications", icon: ClipboardList, permission: "applications" },
   { to: "/provider/application-workflows", label: "Shared applications", icon: ClipboardList, permission: "applications" },
+  { to: "/provider/policies", label: "Policies", icon: ShieldCheck, permission: "policies" },
+  { to: "/claims", label: "Claims", icon: TriangleAlert, permission: "claims" },
+  { to: "/provider/payments", label: "Payments", icon: Wallet, permission: "finance" },
   { to: "/provider/analytics", label: "Executive analytics", icon: Gauge, permission: "analytics" },
   { to: "/provider/analytics/finance", label: "Financial reporting", icon: ReceiptText, permission: "finance" },
   { to: "/provider/analytics/claims", label: "Claims analytics", icon: TriangleAlert, permission: "claims" },
@@ -78,6 +84,7 @@ const providerNav = [
   { to: "/provider/analytics/brokers", label: "Broker performance", icon: ShieldCheck, permission: "brokers" },
   { to: "/provider/analytics/employees", label: "Employee productivity", icon: Users, permission: "analytics" },
   { to: "/provider/reports", label: "Report center", icon: ReceiptText, permission: "analytics" },
+  { to: "/inspections", label: "Inspections", icon: CalendarCheck, permission: "claims" },
 ];
 
 const dealerNav = [
@@ -85,6 +92,7 @@ const dealerNav = [
   { to: "/dealer/quotes", label: "Quotations", icon: FileSearch },
   { to: "/dealer/applications", label: "Applications", icon: ClipboardList },
 ];
+
 const brokerNav = [
   { to: "/broker", label: "Overview", icon: LayoutDashboard, end: true },
   { to: "/broker/referrals", label: "Customer referrals", icon: Link2 },
@@ -233,6 +241,7 @@ const pageTitles = {
   "/admin/quotation-config": "Quotation configuration",
   "/admin/underwriting": "Underwriting oversight",
   "/admin/application-workflows": "Insurance applications",
+  "/admin/deals": "Deal approvals",
   "/admin/attribution": "Attribution oversight",
   "/admin/audit": "Audit log",
   "/admin/analytics": "Platform analytics",

@@ -268,7 +268,7 @@ export default function QuotationDetail() {
             {req.insurer_name && <span className="text-[10px] font-bold uppercase tracking-wide text-ink-400">Directed to {req.insurer_name}</span>}
           </div>
           <h1 className="mt-2 font-display text-2xl font-bold tracking-tight text-ink-950 sm:text-3xl">{titleize(req.coverage_type)} cover</h1>
-          <p className="mt-2 text-sm text-ink-500">{req.vehicle_summary?.registration_number} · {req.vehicle_summary?.make} {req.vehicle_summary?.model} · {req.vehicle_summary?.year}</p>
+          <p className="mt-2 text-sm text-ink-500">{req.vehicle_summary ? `${req.vehicle_summary.registration_number} · ${req.vehicle_summary.make} ${req.vehicle_summary.model} · ${req.vehicle_summary.year}` : "Cover details awaiting provider onboarding"}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {canReviewRequest && ["pending", "more_info", "under_review", "quoted"].includes(req.status) && (

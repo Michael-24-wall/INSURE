@@ -117,6 +117,7 @@ export default function App() {
         <Route path="/marketplace/product/:id" element={<PublicProductDetail />} />
         <Route path="/marketplace/:slug" element={<PublicCategory />} />
       </Route>
+
       <Route element={<PublicOnlyRoute />}>
         <Route path="/login" element={<Login />} />
         <Route path="/register" element={<Register />} />
@@ -222,6 +223,7 @@ export default function App() {
             <Route path="/broker/analytics" element={<EnterpriseDashboard dashboardType="broker" title="Broker performance" description="Referral funnel and policy outcomes across appointed insurers." />} />
             <Route path="/broker/reports" element={<ReportCenter />} />
           </Route>
+
           <Route element={<ProtectedRoute roles={["dealer_admin", "dealer_staff"]} />}>
             <Route path="/dealer" element={<DealerDashboard />} />
             <Route path="/dealer/quotes" element={<Quotations />} />

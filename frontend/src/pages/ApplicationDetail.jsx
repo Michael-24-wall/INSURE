@@ -146,7 +146,7 @@ export default function ApplicationDetail() {
             <p className="eyebrow">{app.application_number}</p>
             <StatusBadge status={app.status} />
           </div>
-          <h1 className="mt-2 font-display text-2xl font-bold tracking-tight text-ink-950 sm:text-3xl">{app.vehicle_summary?.registration_number} · {app.insurer_name}</h1>
+          <h1 className="mt-2 font-display text-2xl font-bold tracking-tight text-ink-950 sm:text-3xl">{app.vehicle_summary?.registration_number || app.application_number} · {app.insurer_name}</h1>
           <p className="mt-2 text-sm text-ink-500">{app.product_name} · Quotation {app.quotation_number}</p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -173,7 +173,7 @@ export default function ApplicationDetail() {
               <DetailItem label="Customer">{app.customer_name}</DetailItem>
               <DetailItem label="Premium">{formatCurrency(app.premium)}</DetailItem>
               <DetailItem label="Sum insured">{formatCurrency(app.sum_insured)}</DetailItem>
-              <DetailItem label="Vehicle">{app.vehicle_summary?.registration_number}</DetailItem>
+              <DetailItem label="Protection">{app.vehicle_summary?.registration_number || app.product_name}</DetailItem>
               <DetailItem label="Created">{formatDate(app.created_at)}</DetailItem>
               <DetailItem label="Submitted">{formatDate(app.submitted_at)}</DetailItem>
             </div>

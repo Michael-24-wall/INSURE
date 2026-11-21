@@ -223,6 +223,7 @@ class ProductViewSet(viewsets.ModelViewSet):
             raise PermissionDenied("Not allowed to manage this product.")
         if not has_insurer_permission(user, product.insurer, "products", write=True):
             raise PermissionDenied("Your insurer role cannot manage products.")
+
     def perform_create(self, serializer):
         user = self.request.user
         if user.role not in {
@@ -299,6 +300,7 @@ class ProductViewSet(viewsets.ModelViewSet):
         option = get_object_or_404(CoverageOption, pk=option_id, product=product)
         option.delete()
         return Response(status=status.HTTP_204_NO_CONTENT)
+
     @action(detail=True, methods=["post"])
     def submit(self, request, pk=None):
         product = self.get_object()
