@@ -128,7 +128,14 @@ class ProductLifecycleTests(APITestCase):
         self.assertIn("Motor Protect", self.product.versions.first().snapshot["product"]["name"])
 
     def test_configuration_must_match_category_schema_and_reject_unknown_keys(self):
-        response = self.create_configuration({"unsupported_field": "value"})
+        response = self.create_configuration(
+            {
+                "policy_term_months": 12,
+                "sum_insured_basis": "declared_value",
+                "geographic_scope": "Kenya",
+                "unsupported_field": "value",
+            }
+        )
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertIn("Unsupported configuration key", str(response.data))
 
@@ -309,3 +316,77 @@ class TenantIsolationTests(APITestCase):
             format="json",
         )
         self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_broker_cannot_mutate_insurer_product_terms_or_payment_settings(self):
+        broker = make_user("broker.isolation@example.com", role="broker")
+        broker_client = auth_client(broker)
+        product_detail = f"/api/v1/catalog/products/{self.product.id}/"
+        self.assertEqual(
+            broker_client.patch(product_detail, {"name": "Broker Hijack"}, format="json").status_code,
+            status.HTTP_404_NOT_FOUND,
+        )
+        coverage = self.client_a.post(
+            f"/api/v1/catalog/products/{self.product.id}/coverage-groups/",
+            {"product": str(self.product.id), "name": "Core cover", "display_order": 1},
+            format="json",
+        )
+        self.assertEqual(coverage.status_code, status.HTTP_201_CREATED, coverage.data)
+        exclusion = self.client_a.post(
+            f"/api/v1/catalog/products/{self.product.id}/exclusions/",
+            {
+                "product": str(self.product.id),
+                "title": "Racing",
+                "description": "Competitive racing is excluded",
+                "applies_to": "Own damage",
+            },
+            format="json",
+        )
+        self.assertEqual(exclusion.status_code, status.HTTP_201_CREATED, exclusion.data)
+        schema = CategoryConfiguration.objects.get(
+            category_profile=self.product.category_profile,
+            schema_version=1,
+            status=CategoryConfiguration.Status.ACTIVE,
+        )
+        configuration = self.client_a.post(
+            f"/api/v1/catalog/products/{self.product.id}/configuration/",
+            {
+                "product": str(self.product.id),
+                "category_configuration": str(schema.id),
+                "schema_version": 1,
+                "values": {
+                    "policy_term_months": 12,
+                    "sum_insured_basis": "declared_value",
+                    "geographic_scope": "Kenya",
+                },
+            },
+            format="json",
+        )
+        self.assertEqual(configuration.status_code, status.HTTP_201_CREATED, configuration.data)
+        attempts = (
+            (
+                f"/api/v1/catalog/products/{self.product.id}/coverage-groups/{coverage.data['id']}/",
+                {"name": "Broker cover hijack"},
+            ),
+            (
+                f"/api/v1/catalog/products/{self.product.id}/exclusions/{exclusion.data['id']}/",
+                {"title": "Broker exclusion hijack"},
+            ),
+            (
+                f"/api/v1/catalog/products/{self.product.id}/configuration/{configuration.data['id']}/",
+                {
+                    "product": str(self.product.id),
+                    "category_configuration": str(schema.id),
+                    "schema_version": 1,
+                    "values": {
+                        "policy_term_months": 24,
+                        "sum_insured_basis": "declared_value",
+                        "geographic_scope": "Kenya",
+                    },
+                },
+            ),
+        )
+        for path, payload in attempts:
+            response = broker_client.patch(path, payload, format="json")
+            self.assertIn(response.status_code, (status.HTTP_403_FORBIDDEN, status.HTTP_404_NOT_FOUND), response.data)
+        payment_response = broker_client.post("/api/v1/payments/insurer-settings/", {}, format="json")
+        self.assertEqual(payment_response.status_code, status.HTTP_403_FORBIDDEN)

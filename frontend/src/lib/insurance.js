@@ -10,6 +10,7 @@ import {
   Sprout,
   Trees,
 } from "lucide-react";
+import { CATEGORY_AVAILABILITY_LABEL, CATEGORY_CATALOG_CODES } from "./constants";
 
 export const CATEGORY_META = {
   motor: {
@@ -86,8 +87,10 @@ export const CATEGORY_META = {
 
 export const CATEGORY_STATUS_META = {
   live: { label: "Live", tone: "green" },
-  expanding: { label: "Expanding", tone: "amber" },
-  coming_soon: { label: "Coming soon", tone: "gray" },
+  expanding: { label: CATEGORY_AVAILABILITY_LABEL, tone: "blue" },
+  catalog: { label: CATEGORY_AVAILABILITY_LABEL, tone: "blue" },
+  planned: { label: CATEGORY_AVAILABILITY_LABEL, tone: "blue" },
+  coming_soon: { label: CATEGORY_AVAILABILITY_LABEL, tone: "blue" },
 };
 
 export function categoryMeta(slug) {
@@ -101,5 +104,54 @@ export function categoryMeta(slug) {
 }
 
 export function categoryStatusMeta(status) {
-  return CATEGORY_STATUS_META[status] || { label: "Unavailable", tone: "gray" };
+  return CATEGORY_STATUS_META[status] || { label: CATEGORY_AVAILABILITY_LABEL, tone: "blue" };
+}
+
+export function catalogCategoryCode(slug) {
+  return CATEGORY_CATALOG_CODES[slug] || slug || "";
+}
+
+export function catalogCategoryHref(slug) {
+  return `/marketplace/catalog/category/${encodeURIComponent(catalogCategoryCode(slug))}`;
+}
+
+export function quotationCategoryHref(slug) {
+  return `/marketplace/quotations?category=${encodeURIComponent(catalogCategoryCode(slug))}`;
+}
+
+export function formatWorkflowLabel(value) {
+  return String(value ?? "")
+    .replaceAll("_", " ")
+    .replace(/\b\w/g, (letter) => letter.toUpperCase());
+}
+
+function workflowList(value) {
+  if (Array.isArray(value)) {
+    return value
+      .filter((item) => item !== null && item !== undefined && item !== "")
+      .map((item) => String(item));
+  }
+  if (typeof value === "string" && value.trim()) return [value.trim()];
+  return [];
+}
+
+export function lifecycleWorkflow(source) {
+  const workflow =
+    source?.supported_configuration?.lifecycle_workflow ||
+    source?.category_profile?.supported_configuration?.lifecycle_workflow ||
+    source?.category?.supported_configuration?.lifecycle_workflow ||
+    source?.lifecycle_workflow ||
+    {};
+  return {
+    available: Object.keys(workflow).length > 0,
+    renewalModes: workflowList(workflow.renewal_modes || workflow.default_renewal_mode),
+    claimTypes: workflowList(workflow.claim_types),
+    requiredDocuments: workflowList(workflow.required_documents),
+    sensitiveData: Boolean(workflow.sensitive_data),
+    underwritingFocus: typeof workflow.underwriting_focus === "string" ? workflow.underwriting_focus.trim() : "",
+  };
+}
+
+export function hasLifecycleWorkflow(workflow) {
+  return Boolean(workflow?.available);
 }

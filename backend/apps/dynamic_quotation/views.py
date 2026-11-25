@@ -1,3 +1,4 @@
+from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db.models import Max, Q
 from django.shortcuts import get_object_or_404
 from django_filters.rest_framework import DjangoFilterBackend
@@ -280,12 +281,15 @@ class DynamicQuotationViewSet(viewsets.ModelViewSet):
         assert_quote_owner(request.user, quotation)
         serializer = ConvertQuotationSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        application = convert_to_application(
-            quotation,
-            request.user,
-            notes=serializer.validated_data.get("notes", ""),
-            request=request,
-        )
+        try:
+            application = convert_to_application(
+                quotation,
+                request.user,
+                notes=serializer.validated_data.get("notes", ""),
+                request=request,
+            )
+        except DjangoValidationError as exc:
+            raise ValidationError(exc.messages)
         return Response(DynamicApplicationSerializer(application).data, status=status.HTTP_201_CREATED)
 
     @action(detail=True, methods=["get"])

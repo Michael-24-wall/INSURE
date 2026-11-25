@@ -19,10 +19,11 @@ import {
   Users,
   Wallet,
 } from "lucide-react";
-import api from "../../api/client";
+import api, { listData } from "../../api/client";
 import { Brand } from "../../components/Brand";
 import { Button } from "../../components/ui";
 import { INSURANCE_LINES } from "../../lib/constants";
+import { catalogCategoryCode } from "../../lib/insurance";
 
 const lineIcons = {
   motor: Store,
@@ -48,7 +49,7 @@ const participants = [
 ];
 
 const capabilities = [
-  ["Discover and compare", "Structured product discovery and quote requests, starting with live motor products and expanding by line."],
+  ["Discover and compare", "Structured product discovery and dynamic quotations across ten insurance lines, subject to insurer publication and platform review."],
   ["Connect every participant", "Tenant-aware workspaces for customers, insurers, brokers, agents, dealerships, corporations and partners."],
   ["Operate with confidence", "Applications, policies, payments, claims, commissions, notifications and audit trails in one connected system."],
   ["Extend without re-platforming", "A product-based architecture lets providers add new insurance lines as the corresponding workflows become operational."],
@@ -61,16 +62,24 @@ export default function Landing() {
     queryKey: ["public-marketplace-summary"],
     queryFn: async () => (await api.get("/public/marketplace/summary/")).data,
   });
+  const catalog = useQuery({
+    queryKey: ["public-catalog-categories"],
+    queryFn: async () => (await api.get("/catalog/public/categories/?page_size=100")).data,
+  });
   const categories = summary.data?.categories || [];
-  const lines = categories.length
+  const catalogRows = listData(catalog.data);
+  const baseLines = categories.length
     ? categories.map((category) => ({
         value: category.slug,
         label: category.name,
         description: category.tagline || category.description,
-        status: category.is_live ? "live" : "expanding",
         product_count: category.product_count,
       }))
-    : INSURANCE_LINES;
+    : INSURANCE_LINES.map((line) => ({ value: line.value, label: line.label, description: line.description, product_count: 0 }));
+  const lines = baseLines.map((line) => {
+    const profile = catalogRows.find((entry) => entry.stable_code === catalogCategoryCode(line.value) || entry.stable_code === line.value || entry.category_slug === line.value);
+    return { ...line, publishable: profile ? profile.publication_available : true };
+  });
   const stats = summary.data?.stats;
 
   function submitSearch(event) {
@@ -85,9 +94,9 @@ export default function Landing() {
           <Brand />
           <nav className="hidden items-center gap-7 text-sm font-semibold text-ink-500 md:flex">
             <Link to="/marketplace" className="hover:text-ink-950">Marketplace</Link>
-            <a href="#lines" className="hover:text-ink-950">Insurance lines</a>
+            <Link to="/marketplace/brokers" className="hover:text-ink-950">Brokers</Link>
+            <Link to="/marketplace/learn" className="hover:text-ink-950">Learn</Link>
             <a href="#ecosystem" className="hover:text-ink-950">Ecosystem</a>
-            <a href="#providers" className="hover:text-ink-950">For providers</a>
           </nav>
           <div className="flex items-center gap-2">
             <Link to="/login" className="hidden rounded-xl px-3 py-2 text-sm font-semibold text-ink-700 hover:bg-ink-100 sm:block">Sign in</Link>
@@ -166,18 +175,18 @@ export default function Landing() {
             <p className="eyebrow">Insurance lines</p>
             <h2 className="mt-3 font-display text-3xl font-bold tracking-tight text-ink-950 sm:text-4xl">A marketplace designed for the whole industry.</h2>
             <p className="mt-4 text-base leading-relaxed text-ink-500">
-              Browse the lines INSURECONNECT is designed to support. Motor products are operational today; other lines are clearly marked until providers and workflows are enabled — no invented quotes, policies or payment confirmations.
+              Browse all ten lines supported by INSURECONNECT. Availability depends on verified insurers publishing products and completing platform review — no invented quotes, policies or payment confirmations.
             </p>
           </div>
           <div className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
             {lines.map((line) => {
               const Icon = lineIcons[line.value] || ShieldCheck;
               return (
-                <Link to={`/marketplace/${line.value}`} key={line.value} className={`group rounded-3xl border p-5 transition hover:-translate-y-0.5 hover:shadow-soft ${line.status === "live" ? "border-brand-200 bg-brand-50/60" : "border-ink-100 bg-white"}`}>
+                <Link to={`/marketplace/${line.value}`} key={line.value} className={`group rounded-3xl border p-5 transition hover:-translate-y-0.5 hover:shadow-soft ${line.publishable ? "border-brand-200 bg-brand-50/60" : "border-ink-100 bg-white"}`}>
                   <div className="flex items-start justify-between gap-2">
                     <span className="grid h-10 w-10 place-items-center rounded-2xl bg-white text-brand-700 shadow-sm"><Icon className="h-5 w-5" /></span>
-                    <span className={`rounded-full px-2 py-1 text-[9px] font-bold uppercase tracking-wide ${line.status === "live" ? "bg-brand-700 text-white" : "bg-ink-100 text-ink-500"}`}>
-                      {line.status === "live" ? "Live" : "Expanding"}
+                    <span className={`rounded-full px-2 py-1 text-[9px] font-bold uppercase tracking-wide ${line.publishable ? "bg-brand-700 text-white" : "bg-ink-100 text-ink-500"}`}>
+                      {line.publishable ? "Available" : "Awaiting configuration"}
                     </span>
                   </div>
                   <h3 className="mt-5 font-display text-base font-bold text-ink-950">{line.label}</h3>
@@ -274,7 +283,7 @@ export default function Landing() {
             <p className="mt-5 text-[11px] text-ink-400">Built for connected insurance operations · KES pricing where configured</p>
           </div>
           {[
-            ["Platform", [["Insurance lines", "#lines"], ["Ecosystem", "#ecosystem"], ["Providers", "#providers"], ["Sign in", "/login"]]],
+            ["Platform", [["Insurance lines", "#lines"], ["Broker directory", "/marketplace/brokers"], ["Learn", "/marketplace/learn"], ["Announcements", "/marketplace/announcements"], ["Sign in", "/login"]]],
             ["Company", [["About", "#ecosystem"], ["Security", "#platform"]]],
           ].map(([title, links]) => (
             <div key={title}><p className="text-xs font-bold uppercase tracking-[0.12em] text-ink-950">{title}</p><div className="mt-4 space-y-2.5">{links.map(([label, href]) => href.startsWith("/") ? <Link key={label} to={href} className="block text-sm text-ink-500 hover:text-ink-900">{label}</Link> : <a key={label} href={href} className="block text-sm text-ink-500 hover:text-ink-900">{label}</a>)}</div></div>

@@ -12,6 +12,59 @@ def default_payment_reference():
     return generate_reference("PAY", 10)
 
 
+class InsurerPaymentSetting(TimeStampedModel):
+    class Method(models.TextChoices):
+        MPESA = "mpesa", "M-Pesa"
+        CARD = "card", "Card"
+        BANK = "bank", "Bank Transfer"
+
+    class Status(models.TextChoices):
+        UNVERIFIED = "unverified", "Unverified"
+        VERIFIED = "verified", "Verified"
+        SUSPENDED = "suspended", "Suspended"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    insurer = models.ForeignKey(
+        "insurance.Insurer", on_delete=models.CASCADE, related_name="payment_settings"
+    )
+    method = models.CharField(max_length=20, choices=Method.choices)
+    status = models.CharField(max_length=20, choices=Status.choices, default=Status.UNVERIFIED, db_index=True)
+    enabled = models.BooleanField(default=True)
+    currency = models.CharField(max_length=3, default="KES")
+    paybill = models.CharField(max_length=60, blank=True)
+    bank = models.CharField(max_length=120, blank=True)
+    account = models.CharField(max_length=120, blank=True)
+    checkout_url = models.CharField(max_length=255, blank=True)
+    instructions = models.TextField(blank=True)
+    secret_reference = models.CharField(max_length=120, blank=True)
+    callback_url_hint = models.CharField(max_length=255, blank=True)
+    allowlist_documented = models.BooleanField(default=False)
+    verified_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="verified_insurer_payment_settings",
+    )
+    verified_at = models.DateTimeField(null=True, blank=True)
+    updated_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="updated_insurer_payment_settings",
+    )
+
+    class Meta:
+        ordering = ["insurer__display_name", "method"]
+        constraints = [
+            models.UniqueConstraint(fields=["insurer", "method"], name="uniq_insurer_payment_method"),
+        ]
+
+    def __str__(self):
+        return f"{self.insurer_id}:{self.method}"
+
+
 class Payment(TimeStampedModel):
     class Purpose(models.TextChoices):
         PREMIUM = "premium", "Insurance Premium"
@@ -36,9 +89,22 @@ class Payment(TimeStampedModel):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     reference = models.CharField(max_length=40, unique=True, db_index=True, default=default_payment_reference)
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="payments")
+    insurer = models.ForeignKey(
+        "insurance.Insurer", null=True, blank=True, on_delete=models.SET_NULL, related_name="direct_payments"
+    )
+    payment_setting = models.ForeignKey(
+        InsurerPaymentSetting, null=True, blank=True, on_delete=models.SET_NULL, related_name="payments"
+    )
     purpose = models.CharField(max_length=30, choices=Purpose.choices, default=Purpose.PREMIUM, db_index=True)
     application = models.ForeignKey(
         "insurance.Application", null=True, blank=True, on_delete=models.SET_NULL, related_name="payments"
+    )
+    dynamic_application = models.ForeignKey(
+        "dynamic_quotation.DynamicApplication",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="payments",
     )
     policy = models.ForeignKey(
         "insurance.Policy", null=True, blank=True, on_delete=models.SET_NULL, related_name="payments"

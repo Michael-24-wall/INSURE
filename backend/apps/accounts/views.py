@@ -1,10 +1,13 @@
+import hashlib
 import uuid
+from datetime import timedelta
 
 import pyotp
 from django.conf import settings
 from django.contrib.auth import authenticate
 from django.core.cache import cache
-from django.db import transaction
+from django.db import connection, transaction
+from django.db.models import F
 from django.utils import timezone
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
@@ -55,6 +58,7 @@ from .serializers import (
     PasswordResetConfirmSerializer,
     PasswordResetRequestSerializer,
     ProviderRegisterSerializer,
+    ResendVerificationOtpSerializer,
     TotpCodeSerializer,
     TotpDisableSerializer,
     TotpVerifySerializer,
@@ -64,6 +68,43 @@ from .serializers import (
 
 class AuthThrottle(AnonRateThrottle):
     scope = "auth"
+
+
+EMAIL_OTP_MAX_ATTEMPTS = EmailVerificationToken.MAX_OTP_ATTEMPTS
+EMAIL_OTP_RESEND_COOLDOWN_SECONDS = 60
+EMAIL_OTP_RESEND_LIMIT = 5
+EMAIL_OTP_VERIFY_LIMIT = 20
+EMAIL_OTP_RATE_WINDOW_SECONDS = 3600
+
+
+def _otp_cache_key(action, value):
+    digest = hashlib.sha256(value.encode("utf-8")).hexdigest()
+    return f"email-otp:{action}:{digest}"
+
+
+def _rate_limit_keys(request, action, email=None):
+    keys = [_otp_cache_key(f"{action}-ip", client_ip(request) or "unknown")]
+    if email:
+        keys.append(_otp_cache_key(f"{action}-email", email.lower()))
+    return keys
+
+
+def _rate_limit_allowed(keys, limit):
+    try:
+        if any(cache.get(key, 0) >= limit for key in keys):
+            return False
+        for key in keys:
+            cache.set(key, cache.get(key, 0) + 1, EMAIL_OTP_RATE_WINDOW_SECONDS)
+    except Exception:
+        return False
+    return True
+
+
+def _locked_token_queryset():
+    queryset = EmailVerificationToken.objects.select_related("user")
+    if connection.vendor != "sqlite":
+        queryset = queryset.select_for_update()
+    return queryset
 
 
 def _auth_response(user):
@@ -312,21 +353,117 @@ class MeView(APIView):
 
 class EmailVerifyView(APIView):
     permission_classes = [AllowAny]
+    throttle_classes = [AuthThrottle]
 
     def post(self, request):
         serializer = EmailVerifySerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        try:
-            token = EmailVerificationToken.objects.select_related("user").get(token=serializer.validated_data["token"])
-        except EmailVerificationToken.DoesNotExist:
-            return Response({"detail": "Invalid verification token."}, status=status.HTTP_400_BAD_REQUEST)
-        if not token.is_valid():
-            return Response({"detail": "Token expired or already used."}, status=status.HTTP_400_BAD_REQUEST)
-        token.used_at = timezone.now()
-        token.save(update_fields=["used_at"])
-        token.user.email_verified = True
-        token.user.save(update_fields=["email_verified"])
+        data = serializer.validated_data
+        email = data.get("email")
+        keys = _rate_limit_keys(request, "verify", email)
+        if not _rate_limit_allowed(keys, EMAIL_OTP_VERIFY_LIMIT):
+            return Response(
+                {"detail": "Too many verification attempts. Please try again later."},
+                status=status.HTTP_429_TOO_MANY_REQUESTS,
+            )
+
+        with transaction.atomic():
+            if data.get("token"):
+                try:
+                    token = _locked_token_queryset().get(token=data["token"])
+                except EmailVerificationToken.DoesNotExist:
+                    return Response({"detail": "Invalid verification token."}, status=status.HTTP_400_BAD_REQUEST)
+                if not token.is_valid():
+                    return Response({"detail": "Token expired or already used."}, status=status.HTTP_400_BAD_REQUEST)
+            else:
+                user = User.objects.filter(email__iexact=email).first()
+                token = None
+                if user:
+                    token = (
+                        _locked_token_queryset()
+                        .filter(
+                            user=user,
+                            used_at__isnull=True,
+                            expires_at__gt=timezone.now(),
+                            otp_hash__isnull=False,
+                            otp_attempts__lt=EMAIL_OTP_MAX_ATTEMPTS,
+                        )
+                        .order_by("-created_at")
+                        .first()
+                    )
+                if not token or not token.is_otp_valid():
+                    return Response(
+                        {"detail": "Invalid or expired verification code."}, status=status.HTTP_400_BAD_REQUEST
+                    )
+                if not token.check_otp(data["otp"]):
+                    EmailVerificationToken.objects.filter(pk=token.pk).update(
+                        otp_attempts=F("otp_attempts") + 1
+                    )
+                    token.refresh_from_db(fields=["otp_attempts"])
+                    if token.otp_attempts >= EMAIL_OTP_MAX_ATTEMPTS:
+                        EmailVerificationToken.objects.filter(pk=token.pk).update(
+                            otp_hash=None, otp_expires_at=None
+                        )
+                    return Response(
+                        {"detail": "Invalid or expired verification code."}, status=status.HTTP_400_BAD_REQUEST
+                    )
+
+            if not token.consume_for_verification():
+                return Response({"detail": "Token expired or already used."}, status=status.HTTP_400_BAD_REQUEST)
+            User.objects.filter(pk=token.user_id, email_verified=False).update(email_verified=True)
         return Response({"detail": "Email verified successfully."})
+
+
+class ResendVerificationOtpView(APIView):
+    permission_classes = [AllowAny]
+    throttle_classes = [AuthThrottle]
+
+    def post(self, request):
+        serializer = ResendVerificationOtpSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        email = serializer.validated_data["email"]
+        generic_response = {
+            "detail": "If this email address needs verification, a new code has been sent."
+        }
+        keys = _rate_limit_keys(request, "resend", email)
+        if not _rate_limit_allowed(keys, EMAIL_OTP_RESEND_LIMIT):
+            return Response(
+                {"detail": "Too many resend requests. Please try again later."},
+                status=status.HTTP_429_TOO_MANY_REQUESTS,
+            )
+
+        lock_key = _otp_cache_key("resend-lock", email)
+        try:
+            lock_acquired = cache.add(lock_key, 1, EMAIL_OTP_RESEND_COOLDOWN_SECONDS)
+        except Exception:
+            lock_acquired = False
+        if not lock_acquired:
+            return Response(generic_response)
+
+        user = User.objects.filter(email__iexact=email).first()
+        if not user or user.email_verified:
+            return Response(generic_response)
+        verification = (
+            user.verification_tokens.filter(
+                used_at__isnull=True,
+                expires_at__gt=timezone.now(),
+                otp_attempts__lt=EMAIL_OTP_MAX_ATTEMPTS,
+            )
+            .order_by("-created_at")
+            .first()
+        )
+        if not verification:
+            return Response(generic_response)
+        if (
+            verification.otp_sent_at
+            and timezone.now() - verification.otp_sent_at
+            < timedelta(seconds=EMAIL_OTP_RESEND_COOLDOWN_SECONDS)
+        ):
+            return Response(generic_response)
+        transaction.on_commit(
+            lambda: safe_enqueue(send_verification_email, user.id, str(verification.token))
+        )
+        return Response(generic_response)
 
 
 class PasswordChangeView(APIView):

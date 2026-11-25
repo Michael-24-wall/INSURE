@@ -5,7 +5,7 @@ import { ArrowRight, Plus, TriangleAlert } from "lucide-react";
 import api, { getErrorMessage, listData, pageCount } from "../../api/client";
 import { useAuth } from "../../context/AuthContext";
 import { useToast } from "../../context/ToastContext";
-import { CLAIM_TYPES } from "../../lib/constants";
+import { CLAIM_TYPES, MULTILINE_CLAIM_TYPES } from "../../lib/constants";
 import { formatCurrency, formatDate, todayISO } from "../../lib/format";
 import { SectionBanner } from "../../components/Hero";
 import { Alert, Button, Input, Modal, Pagination, SearchInput, Select, Stat, Tabs, Textarea } from "../../components/ui";
@@ -25,7 +25,9 @@ export default function Claims() {
   const [open, setOpen] = useState(false);
   const [error, setError] = useState("");
   const [form, setForm] = useState({
+    subject_kind: "motor",
     policy: "",
+    multiline_policy: "",
     claim_type: "accident",
     incident_date: todayISO(0),
     incident_time: "",
@@ -55,14 +57,28 @@ export default function Claims() {
     queryFn: async () => (await api.get("/policies/?status=active&page_size=100")).data,
     enabled: isCustomer && open,
   });
+  const multilinePolicies = useQuery({
+    queryKey: ["multiline-policies", "claim-options"],
+    queryFn: async () => (await api.get("/multiline-policies/policies/?status=active&page_size=100")).data,
+    enabled: isCustomer && open,
+  });
 
   const rows = listData(query.data);
   const total = pageCount(query.data);
   const policyRows = listData(policies.data);
+  const multilinePolicyRows = listData(multilinePolicies.data);
 
   const createClaim = useMutation({
     mutationFn: async () => {
       const payload = { ...form, amount_claimed: Number(form.amount_claimed) };
+      delete payload.subject_kind;
+      if (form.subject_kind === "multiline") {
+        payload.multiline_policy = form.multiline_policy;
+        delete payload.policy;
+      } else {
+        payload.policy = form.policy;
+        delete payload.multiline_policy;
+      }
       if (!payload.incident_time) delete payload.incident_time;
       return (await api.post("/claims/", payload)).data;
     },
@@ -83,6 +99,16 @@ export default function Claims() {
 
   function update(field, value) {
     setForm((current) => ({ ...current, [field]: value }));
+  }
+
+  function changeSubject(value) {
+    setForm((current) => ({
+      ...current,
+      subject_kind: value,
+      policy: value === "motor" ? current.policy : "",
+      multiline_policy: value === "multiline" ? current.multiline_policy : "",
+      claim_type: value === "multiline" ? MULTILINE_CLAIM_TYPES[0].value : CLAIM_TYPES[0].value,
+    }));
   }
 
   return (
@@ -122,7 +148,7 @@ export default function Claims() {
         rows={rows}
         columns={[
           { header: "Claim", cell: (row) => <div><p className="text-xs font-bold text-ink-900">{row.claim_number}</p><p className="mt-0.5 text-[10px] text-ink-400">{formatDate(row.incident_date)}</p></div> },
-          { header: "Protection", cell: (row) => <div><p className="text-xs font-semibold text-ink-800">{row.vehicle_summary?.registration_number || "Non-motor claim"}</p><p className="mt-0.5 text-[10px] text-ink-400">{row.insurer_name}</p></div> },
+          { header: "Protection", cell: (row) => <div><p className="text-xs font-semibold text-ink-800">{row.subject_summary?.label || row.vehicle_summary?.registration_number || row.policy_number || "Insurance protection"}</p><p className="mt-0.5 text-[10px] text-ink-400">{row.policy_number} · {row.insurer_name}</p></div> },
           { header: "Type", cell: (row) => <span className="text-xs capitalize text-ink-600">{row.claim_type?.replace(/_/g, " ")}</span> },
           { header: "Claimed", cell: (row) => <span className="text-xs font-bold text-ink-900">{formatCurrency(row.amount_claimed)}</span> },
           { header: "Approved", cell: (row) => <span className="text-xs font-semibold text-ink-700">{row.approved_amount ? formatCurrency(row.approved_amount) : "—"}</span> },
@@ -144,15 +170,33 @@ export default function Claims() {
         <form onSubmit={submit} className="space-y-4">
           {error && <Alert>{error}</Alert>}
           <Select
-            label="Policy"
+            label="Coverage"
             required
-            placeholder={policyRows.length ? "Select the policy covering this incident" : "No active policies found"}
-            value={form.policy}
-            onChange={(event) => update("policy", event.target.value)}
-            options={policyRows.map((policy) => ({ value: policy.id, label: `${policy.policy_number} · ${policy.vehicle_summary?.registration_number} · ${policy.insurer_name}` }))}
+            value={form.subject_kind}
+            onChange={(event) => changeSubject(event.target.value)}
+            options={[{ value: "motor", label: "Motor policy" }, { value: "multiline", label: "Multiline policy" }]}
           />
+          {form.subject_kind === "motor" ? (
+            <Select
+              label="Motor policy"
+              required
+              placeholder={policyRows.length ? "Select the policy covering this incident" : "No active motor policies found"}
+              value={form.policy}
+              onChange={(event) => update("policy", event.target.value)}
+              options={policyRows.map((policy) => ({ value: policy.id, label: `${policy.policy_number} · ${policy.vehicle_summary?.registration_number || "Vehicle"} · ${policy.insurer_name}` }))}
+            />
+          ) : (
+            <Select
+              label="Multiline policy"
+              required
+              placeholder={multilinePolicyRows.length ? "Select the multiline policy covering this incident" : "No active multiline policies found"}
+              value={form.multiline_policy}
+              onChange={(event) => update("multiline_policy", event.target.value)}
+              options={multilinePolicyRows.map((policy) => ({ value: policy.id, label: `${policy.policy_number} · ${policy.category_code} · ${policy.insurer_name}` }))}
+            />
+          )}
           <div className="grid gap-4 sm:grid-cols-2">
-            <Select label="Claim type" required value={form.claim_type} onChange={(event) => update("claim_type", event.target.value)} options={CLAIM_TYPES} />
+            <Select label="Claim type" required value={form.claim_type} onChange={(event) => update("claim_type", event.target.value)} options={form.subject_kind === "multiline" ? MULTILINE_CLAIM_TYPES : CLAIM_TYPES} />
             <Input label="Amount claimed (KES)" type="number" min="1" required value={form.amount_claimed} onChange={(event) => update("amount_claimed", event.target.value)} />
             <Input label="Incident date" type="date" required max={todayISO(0)} value={form.incident_date} onChange={(event) => update("incident_date", event.target.value)} />
             <Input label="Incident time" type="time" value={form.incident_time} onChange={(event) => update("incident_time", event.target.value)} />

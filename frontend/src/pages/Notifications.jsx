@@ -85,7 +85,7 @@ export default function Notifications() {
         eyebrow="Inbox"
         title="Notifications"
         description="Quotation updates, application decisions, payment confirmations and claim activity."
-        actions={<Button variant="secondary" icon={CheckCheck} onClick={() => markAll.mutate()} loading={markAll.isPending} disabled={!unread.data?.count}>Mark all read</Button>}
+        actions={<div className="flex gap-2"><Button variant="secondary" onClick={() => navigate("/settings/notifications")}>Preferences</Button><Button variant="secondary" icon={CheckCheck} onClick={() => markAll.mutate()} loading={markAll.isPending} disabled={!unread.data?.count}>Mark all read</Button></div>}
       />
 
       {error && <div className="mb-4"><Alert>{error}</Alert></div>}

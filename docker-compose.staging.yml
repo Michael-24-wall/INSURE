@@ -43,7 +43,7 @@ services:
       DJANGO_DEBUG: "False"
       DJANGO_ALLOWED_HOSTS: "staging.autoinssure.example"
       DJANGO_SECRET_KEY: ${STAGING_SECRET_KEY:?set STAGING_SECRET_KEY}
-      DATABASE_URL: postgresql://staging_app:${STAGING_DB_PASSWORD}@db:5432/autoinssure_staging
+      DATABASE_URL: postgresql://staging_app:${STAGING_DB_PASSWORD}@db:5432/autoinsure_staging
       REDIS_URL: redis://redis:6379/0
       CELERY_BROKER_URL: redis://redis:6379/0
       CELERY_RESULT_BACKEND: redis://redis:6379/0
@@ -73,7 +73,7 @@ services:
       DJANGO_DEBUG: "False"
       DJANGO_ALLOWED_HOSTS: "staging.autoinssure.example"
       DJANGO_SECRET_KEY: ${STAGING_SECRET_KEY:?set STAGING_SECRET_KEY}
-      DATABASE_URL: postgresql://staging_app:${STAGING_DB_PASSWORD}@db:5432/autoinssure_staging
+      DATABASE_URL: postgresql://staging_app:${STAGING_DB_PASSWORD}@db:5432/autoinsure_staging
       REDIS_URL: redis://redis:6379/0
       CELERY_BROKER_URL: redis://redis:6379/0
       CELERY_RESULT_BACKEND: redis://redis:6379/0
@@ -97,7 +97,7 @@ services:
       DJANGO_DEBUG: "False"
       DJANGO_ALLOWED_HOSTS: "staging.autoinssure.example"
       DJANGO_SECRET_KEY: ${STAGING_SECRET_KEY:?set STAGING_SECRET_KEY}
-      DATABASE_URL: postgresql://staging_app:${STAGING_DB_PASSWORD}@db:5432/autoinssure_staging
+      DATABASE_URL: postgresql://staging_app:${STAGING_DB_PASSWORD}@db:5432/autoinsure_staging
       REDIS_URL: redis://redis:6379/0
       CELERY_BROKER_URL: redis://redis:6379/0
       CELERY_RESULT_BACKEND: redis://redis:6379/0

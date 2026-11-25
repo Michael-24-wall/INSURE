@@ -6,7 +6,7 @@ from django.core.management.base import BaseCommand, CommandError
 
 
 class Command(BaseCommand):
-    help = "Report M-Pesa, Flutterwave, email, SMS, and storage configuration status."
+    help = "Report M-Pesa, Flutterwave, email, SMS, storage, and KRA configuration status."
 
     def add_arguments(self, parser):
         parser.add_argument("--json", action="store_true", help="Emit machine-readable JSON.")
@@ -73,6 +73,14 @@ class Command(BaseCommand):
         )
         encryption_missing = [] if encryption_ready else ["CREDENTIAL_ENCRYPTION_KEY"]
 
+        from apps.integrations.kra_auth import KraAuthService
+        from apps.integrations.kra_pin import PIN_CHECK_PATH
+
+        kra_missing = KraAuthService().configuration_missing()
+        pin_url = str(getattr(settings, "GAVACONNECT_PIN_CHECKER_URL", "") or "")
+        if pin_url != f"https://sbx.kra.go.ke{PIN_CHECK_PATH}":
+            kra_missing.append("GAVACONNECT_PIN_CHECKER_URL")
+
         return {
             "mpesa": {
                 "ready": not mpesa_missing,
@@ -111,6 +119,12 @@ class Command(BaseCommand):
                 "required": True,
                 "missing": encryption_missing,
             },
+            "kra_gavaconnect": {
+                "ready": not kra_missing,
+                "required": True,
+                "environment": settings.GAVACONNECT_ENVIRONMENT,
+                "missing": kra_missing,
+            },
         }
 
     def _print_table(self, checks):
@@ -121,6 +135,7 @@ class Command(BaseCommand):
             "sms": "SMS delivery",
             "storage": "Private storage",
             "credential_encryption": "Integration secret encryption",
+            "kra_gavaconnect": "KRA GavaConnect sandbox",
         }
         self.stdout.write("Integration configuration status (secrets are never printed):")
         for key, check in checks.items():

@@ -9,6 +9,8 @@ from django.utils import timezone
 from apps.common.models import SoftDeleteModel, TimeStampedModel
 from apps.organizations.models import Organization
 
+from .renewal_models import RenewalCase
+
 
 class InsuranceCategory(TimeStampedModel):
     class Status(models.TextChoices):

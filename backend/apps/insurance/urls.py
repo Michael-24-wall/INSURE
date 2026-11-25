@@ -2,6 +2,7 @@ from django.urls import include, path
 from rest_framework.routers import DefaultRouter
 
 from .onboarding_views import InsurerApplicationViewSet, InsurerCategoryAuthorisationViewSet
+from .renewal_views import RenewalCaseViewSet
 from .public_views import (
     PublicCategoryViewSet,
     PublicDealViewSet,
@@ -37,6 +38,7 @@ router.register("quotations", QuotationViewSet, basename="quotations")
 router.register("quotation-requests", QuotationRequestViewSet, basename="quotation-requests")
 router.register("applications", ApplicationViewSet, basename="applications")
 router.register("policies", PolicyViewSet, basename="policies")
+router.register("renewal-cases", RenewalCaseViewSet, basename="renewal-cases")
 router.register("public/categories", PublicCategoryViewSet, basename="public-categories")
 router.register("public/insurers", PublicInsurerViewSet, basename="public-insurers")
 router.register("public/products", PublicProductViewSet, basename="public-products")

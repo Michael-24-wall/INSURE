@@ -267,7 +267,9 @@ test("insurer marketplace acceptance: onboarding, moderation, publication, publi
       await providerPage.getByRole("button", { name: "New product" }).first().click();
       await providerPage.getByLabel("Product name").fill(productName);
       await providerPage.getByLabel("Product code").fill(productCode);
-      await providerPage.getByLabel("Insurance line").selectOption({ label: "Motor · live" });
+      const motorLineSelect = providerPage.getByLabel("Insurance line");
+      const motorOptionValue = await motorLineSelect.locator("option", { hasText: /^Motor/ }).first().getAttribute("value");
+      await motorLineSelect.selectOption({ value: motorOptionValue });
       await providerPage.getByLabel("Description").fill("Acceptance comprehensive motor cover from a newly verified fictional insurer.");
       await providerPage.getByLabel("Base rate (%)").fill("4.5000");
       await providerPage.getByLabel("Minimum premium").fill("6500.00");

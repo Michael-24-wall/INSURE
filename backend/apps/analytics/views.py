@@ -151,6 +151,10 @@ class MarketplaceEventViewSet(viewsets.ViewSet):
                     "deal": str(event.deal_id) if event.deal_id else None,
                     "insurer": str(event.insurer_id) if event.insurer_id else None,
                     "insurer_name": event.insurer.display_name if event.insurer_id else None,
+                    "target_type": event.target_type,
+                    "target_id": event.target_id,
+                    "publisher_type": event.publisher_type,
+                    "publisher_id": event.publisher_id,
                     "metadata": event.metadata,
                     "created_at": event.created_at,
                 }

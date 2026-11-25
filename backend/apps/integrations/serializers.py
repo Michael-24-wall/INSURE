@@ -63,3 +63,39 @@ class WebhookEventSerializer(serializers.ModelSerializer):
         model = WebhookEvent
         fields = ("id", "provider", "event_id", "event_type", "signature_valid", "processed", "processed_at", "error", "created_at")
         read_only_fields = fields
+
+
+class KraPinVerifySerializer(serializers.Serializer):
+    PURPOSE_CHOICES = (
+        ("kyc", "KYC"),
+        ("policy_application", "Policy application"),
+        ("claims", "Claims"),
+        ("onboarding", "Onboarding"),
+    )
+
+    kra_pin = serializers.CharField(max_length=11, min_length=11, trim_whitespace=True)
+    purpose = serializers.ChoiceField(choices=PURPOSE_CHOICES)
+    consent = serializers.BooleanField()
+
+    def validate_kra_pin(self, value):
+        from .kra_pin import KraPinFormatError, KraPinService
+
+        try:
+            return KraPinService().validate_format(value)
+        except KraPinFormatError as exc:
+            raise serializers.ValidationError(str(exc)) from None
+
+    def validate_consent(self, value):
+        if not value:
+            raise serializers.ValidationError("Consent is required before checking taxpayer information.")
+        return value
+
+
+class KraPinVerificationResultSerializer(serializers.Serializer):
+    status = serializers.CharField()
+    response_code = serializers.CharField()
+    message = serializers.CharField()
+    pin_status = serializers.CharField()
+    taxpayer_name = serializers.CharField()
+    taxpayer_type = serializers.CharField()
+    transaction_id = serializers.CharField()

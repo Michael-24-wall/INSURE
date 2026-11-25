@@ -43,6 +43,10 @@ const EMPTY_REQUIREMENT = {
 
 const EMPTY_DECISION = { outcome: "approved", reason: "", notes: "", conditions: "[]" };
 
+const TODAY = new Date().toISOString().slice(0, 10);
+const DEFAULT_POLICY_END = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+const EMPTY_ISSUE = { start_date: TODAY, end_date: DEFAULT_POLICY_END, provider_reference: "" };
+
 function baseDocumentPath(id) {
   return `/applications/workflows/${id}`;
 }
@@ -61,6 +65,7 @@ export default function ApplicationWorkflowDetail() {
   const [note, setNote] = useState("");
   const [noteVisibility, setNoteVisibility] = useState("customer");
   const [decision, setDecision] = useState(EMPTY_DECISION);
+  const [issueForm, setIssueForm] = useState(EMPTY_ISSUE);
   const [requirementDraft, setRequirementDraft] = useState(EMPTY_REQUIREMENT);
 
   const detail = useQuery({
@@ -108,6 +113,7 @@ export default function ApplicationWorkflowDetail() {
       setReason("");
       setNote("");
       setDecision(EMPTY_DECISION);
+      setIssueForm(EMPTY_ISSUE);
       setRequirementDraft(EMPTY_REQUIREMENT);
       toast.push(variables.message || "Application updated.", "success");
     },
@@ -177,6 +183,11 @@ export default function ApplicationWorkflowDetail() {
       notes: decision.notes,
       conditions,
     }, "Application decision recorded.");
+  }
+
+  function submitIssue(event) {
+    event.preventDefault();
+    run(`${baseDocumentPath(id)}/issue-policy/`, issueForm, "Policy issued and certificate generated.");
   }
 
   function submitRequirement(event) {
@@ -286,6 +297,11 @@ export default function ApplicationWorkflowDetail() {
                 onClick={() => run(`${baseDocumentPath(id)}/issuance-handoff/`, {}, "Issuance handoff prepared.")}
               >
                 Prepare issuance handoff
+              </Button>
+            ) : null}
+            {(isInsurer || isAdmin) && item.status === "ready_for_policy_issuance" && item.issuance_handoff?.status === "ready" ? (
+              <Button variant="lime" icon={ShieldCheck} onClick={() => setModal("issue")}>
+                Issue policy
               </Button>
             ) : null}
           </>
@@ -638,6 +654,25 @@ export default function ApplicationWorkflowDetail() {
           <div className="flex justify-end gap-2">
             <Button type="button" variant="secondary" onClick={() => setModal(null)}>Cancel</Button>
             <Button type="submit" variant="lime" loading={action.isPending}>Record decision</Button>
+          </div>
+        </form>
+      </Modal>
+
+      <Modal
+        open={modal === "issue"}
+        onClose={() => setModal(null)}
+        title="Issue multiline policy"
+        description="Issue the insurer-approved policy and generate a platform certificate. Finance recognition remains subject to the approved accounting decision."
+      >
+        <form onSubmit={submitIssue} className="space-y-4">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Input label="Start date" type="date" required value={issueForm.start_date} onChange={(event) => setIssueForm((current) => ({ ...current, start_date: event.target.value }))} />
+            <Input label="End date" type="date" required value={issueForm.end_date} onChange={(event) => setIssueForm((current) => ({ ...current, end_date: event.target.value }))} />
+          </div>
+          <Input label="Provider reference" hint="Optional insurer policy or certificate reference." value={issueForm.provider_reference} onChange={(event) => setIssueForm((current) => ({ ...current, provider_reference: event.target.value }))} />
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="secondary" onClick={() => setModal(null)}>Cancel</Button>
+            <Button type="submit" variant="lime" loading={action.isPending}>Issue policy</Button>
           </div>
         </form>
       </Modal>

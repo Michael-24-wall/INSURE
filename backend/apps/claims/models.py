@@ -7,13 +7,46 @@ from apps.common.models import TimeStampedModel
 
 
 class Claim(TimeStampedModel):
+    class SubjectKind(models.TextChoices):
+        MOTOR = "motor", "Motor"
+        MULTILINE = "multiline", "Multiline"
+
     class Type(models.TextChoices):
+        INCIDENT = "incident", "Incident"
+        LOSS = "loss", "Loss"
+        DAMAGE = "damage", "Damage"
+        ILLNESS = "illness", "Illness"
+        HOSPITALIZATION = "hospitalization", "Hospitalization"
+        TREATMENT = "treatment", "Treatment"
+        LIABILITY = "liability", "Liability"
         ACCIDENT = "accident", "Accident"
         THEFT = "theft", "Theft"
         FIRE = "fire", "Fire"
         THIRD_PARTY = "third_party", "Third Party Liability"
         WINDSHIELD = "windshield", "Windshield"
         OTHER = "other", "Other"
+        DEATH = "death", "Death"
+        COVERED_EVENT = "covered_event", "Covered Event"
+        CRITICAL_ILLNESS = "critical_illness", "Critical Illness"
+        PROPERTY_DAMAGE = "property_damage", "Property Damage"
+        BUSINESS_INTERRUPTION = "business_interruption", "Business Interruption"
+        FLOOD = "flood", "Flood"
+        STORM = "storm", "Storm"
+        MEDICAL = "medical", "Medical"
+        BAGGAGE = "baggage", "Baggage"
+        CANCELLATION = "cancellation", "Cancellation"
+        DELAY = "delay", "Delay"
+        PERSONAL_LIABILITY = "personal_liability", "Personal Liability"
+        CARGO_LOSS = "cargo_loss", "Cargo Loss"
+        CARGO_DAMAGE = "cargo_damage", "Cargo Damage"
+        CROP_DAMAGE = "crop_damage", "Crop Damage"
+        LIVESTOCK_LOSS = "livestock_loss", "Livestock Loss"
+        FARM_PROPERTY = "farm_property", "Farm Property"
+        WEATHER_EVENT = "weather_event", "Weather Event"
+        DISABILITY = "disability", "Disability"
+        MEDICAL_EXPENSES = "medical_expenses", "Medical Expenses"
+        LEGAL_NOTICE = "legal_notice", "Legal Notice"
+        BODILY_INJURY = "bodily_injury", "Bodily Injury"
 
     class Status(models.TextChoices):
         DRAFT = "draft", "Draft"
@@ -30,7 +63,29 @@ class Claim(TimeStampedModel):
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     claim_number = models.CharField(max_length=30, unique=True, db_index=True)
-    policy = models.ForeignKey("insurance.Policy", on_delete=models.PROTECT, related_name="claims")
+    subject_kind = models.CharField(
+        max_length=20, choices=SubjectKind.choices, default=SubjectKind.MOTOR, db_index=True
+    )
+    policy = models.ForeignKey(
+        "insurance.Policy", null=True, blank=True, on_delete=models.PROTECT, related_name="claims"
+    )
+    multiline_policy = models.ForeignKey(
+        "policy_issuance.MultilinePolicy", null=True, blank=True, on_delete=models.PROTECT, related_name="claims"
+    )
+    workflow = models.ForeignKey(
+        "application_workflows.ApplicationWorkflow",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="claims",
+    )
+    dynamic_application = models.ForeignKey(
+        "dynamic_quotation.DynamicApplication",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="claims",
+    )
     customer = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="claims")
     claim_type = models.CharField(max_length=30, choices=Type.choices)
     incident_date = models.DateField()
@@ -62,8 +117,56 @@ class Claim(TimeStampedModel):
         return self.claim_number
 
     @property
+    def subject(self):
+        return self.multiline_policy if self.subject_kind == self.SubjectKind.MULTILINE else self.policy
+
+    @property
     def insurer(self):
-        return self.policy.insurer
+        return self.subject.insurer if self.subject else None
+
+    @property
+    def insurer_id(self):
+        return self.subject.insurer_id if self.subject else None
+
+    @property
+    def insurer_organization_id(self):
+        return self.insurer.organization_id if self.insurer else None
+
+    @property
+    def coverage_start(self):
+        return self.subject.start_date if self.subject else None
+
+    @property
+    def coverage_end(self):
+        return self.subject.end_date if self.subject else None
+
+    @property
+    def coverage_sum_insured(self):
+        return self.subject.sum_insured if self.subject else None
+
+    @property
+    def subject_summary(self):
+        subject = self.subject
+        if not subject:
+            return {}
+        if self.subject_kind == self.SubjectKind.MULTILINE:
+            return {
+                "kind": self.subject_kind,
+                "policy_number": subject.policy_number,
+                "reference": subject.reference,
+                "category_code": subject.category_code,
+                "insurer_name": subject.insurer.display_name,
+                "label": f"{subject.policy_number} — {subject.category_code}",
+            }
+        vehicle = subject.vehicle
+        return {
+            "kind": self.subject_kind,
+            "policy_number": subject.policy_number,
+            "registration_number": vehicle.registration_number,
+            "make": vehicle.make,
+            "model": vehicle.model,
+            "label": vehicle.registration_number,
+        }
 
 
 class ClaimDocument(TimeStampedModel):

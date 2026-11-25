@@ -13,7 +13,7 @@ from apps.audit.services import log_action
 from apps.common.files import protected_file_response
 from apps.common.models import is_platform_admin, user_org_ids
 from apps.common.utils import generate_reference
-from apps.inspections.models import Inspection
+from apps.inspections.models import Inspection, MultilineAssessment
 from apps.notifications.services import notify
 
 from .models import Claim, ClaimDocument, ClaimStatusHistory
@@ -31,25 +31,39 @@ from .serializers import (
 from .services import transition
 
 
+def clear_claim_relation_cache(claim):
+    if hasattr(claim, "_prefetched_objects_cache"):
+        claim._prefetched_objects_cache.pop("inspections", None)
+        claim._prefetched_objects_cache.pop("multiline_assessments", None)
+
+
 class ClaimViewSet(viewsets.ModelViewSet):
     serializer_class = ClaimSerializer
     permission_classes = [IsAuthenticated]
-    filterset_fields = ["status", "claim_type", "policy", "officer"]
-    search_fields = ["claim_number", "customer__email", "policy__policy_number", "location"]
+    filterset_fields = ["status", "claim_type", "policy", "multiline_policy", "officer", "subject_kind"]
+    search_fields = [
+        "claim_number", "customer__email", "policy__policy_number",
+        "multiline_policy__policy_number", "location",
+    ]
     ordering_fields = ["created_at", "incident_date", "amount_claimed", "status"]
     parser_classes = [MultiPartParser, FormParser, JSONParser]
     http_method_names = ["get", "post", "head", "options"]
 
     def get_queryset(self):
         qs = Claim.objects.select_related(
-            "customer", "policy", "policy__insurer", "policy__vehicle", "officer"
-        ).prefetch_related("documents", "status_history", "inspections")
+            "customer", "policy", "policy__insurer", "policy__vehicle", "officer",
+            "multiline_policy", "multiline_policy__insurer",
+        ).prefetch_related("documents", "status_history", "inspections", "multiline_assessments")
         user = self.request.user
         if is_platform_admin(user):
             return qs
         if user.role == User.Role.CUSTOMER:
             return qs.filter(customer=user)
-        return qs.filter(policy__insurer__organization_id__in=user_org_ids(user))
+        org_ids = user_org_ids(user)
+        return qs.filter(
+            Q(policy__insurer__organization_id__in=org_ids)
+            | Q(multiline_policy__insurer__organization_id__in=org_ids)
+        )
 
     def create(self, request, *args, **kwargs):
         if request.user.role != User.Role.CUSTOMER and not is_platform_admin(request.user):
@@ -64,13 +78,13 @@ class ClaimViewSet(viewsets.ModelViewSet):
         ClaimStatusHistory.objects.create(
             claim=claim, from_status="", to_status=Claim.Status.SUBMITTED, changed_by=request.user, notes="Claim submitted"
         )
-        if claim.policy.insurer.organization_id:
+        if claim.insurer_organization_id:
             from apps.organizations.models import Membership
 
             officers = [
                 m.user
                 for m in Membership.objects.filter(
-                    organization_id=claim.policy.insurer.organization_id,
+                    organization_id=claim.insurer_organization_id,
                     is_active=True,
                     status=Membership.Status.ACTIVE,
                     user__role__in=[User.Role.CLAIMS_OFFICER, User.Role.PROVIDER_ADMIN],
@@ -91,7 +105,7 @@ class ClaimViewSet(viewsets.ModelViewSet):
             User.Role.CLAIMS_OFFICER,
         }:
             raise PermissionDenied("Only claims staff can manage this claim.")
-        if claim.policy.insurer.organization_id not in user_org_ids(user):
+        if claim.insurer_organization_id not in user_org_ids(user):
             raise PermissionDenied("Not allowed for this claim.")
 
     def _advance(self, claim, target, actor, notes=""):
@@ -153,7 +167,7 @@ class ClaimViewSet(viewsets.ModelViewSet):
         from apps.organizations.models import Membership
 
         officers = Membership.objects.filter(
-            organization_id=claim.policy.insurer.organization_id,
+            organization_id=claim.insurer_organization_id,
             is_active=True,
             status=Membership.Status.ACTIVE,
             user__role__in=[User.Role.CLAIMS_OFFICER, User.Role.PROVIDER_ADMIN],
@@ -169,6 +183,8 @@ class ClaimViewSet(viewsets.ModelViewSet):
         self._assert_provider(claim, request.user)
         if claim.status not in {Claim.Status.UNDER_REVIEW, Claim.Status.INSPECTION_SCHEDULED}:
             raise ValidationError("Start the claim review before scheduling an inspection.")
+        if claim.subject_kind != Claim.SubjectKind.MOTOR:
+            raise ValidationError("Use the multiline assessment endpoint for this claim.")
         serializer = ClaimInspectionSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         inspector = User.objects.filter(pk=serializer.validated_data["inspector"], role=User.Role.INSPECTOR).first()
@@ -193,6 +209,46 @@ class ClaimViewSet(viewsets.ModelViewSet):
         notify(inspector, "Claim inspection assigned", f"{inspection.inspection_number} for {claim.claim_number}.", "inspection")
         notify(claim.customer, "Inspection scheduled", "An inspector has been assigned to your claim.", "claim")
         log_action(request.user, "claim.inspection_scheduled", claim, changes={"inspection": inspection.inspection_number})
+        clear_claim_relation_cache(claim)
+        return Response(ClaimSerializer(claim).data, status=status.HTTP_201_CREATED)
+
+    @action(detail=True, methods=["post"], url_path="schedule-multiline-assessment")
+    def schedule_multiline_assessment(self, request, pk=None):
+        claim = self.get_object()
+        self._assert_provider(claim, request.user)
+        if claim.subject_kind != Claim.SubjectKind.MULTILINE:
+            raise ValidationError("This claim is not a multiline claim.")
+        if claim.status not in {Claim.Status.UNDER_REVIEW, Claim.Status.INSPECTION_SCHEDULED}:
+            raise ValidationError("Start the claim review before scheduling an assessment.")
+        serializer = ClaimInspectionSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        inspector = User.objects.filter(pk=serializer.validated_data["inspector"], role=User.Role.INSPECTOR).first()
+        if not inspector:
+            raise ValidationError({"inspector": "Inspector not found."})
+        assessment = MultilineAssessment.objects.create(
+            assessment_number=generate_reference("MLA", 10),
+            claim=claim,
+            multiline_policy=claim.multiline_policy,
+            workflow=claim.workflow,
+            category_code=claim.multiline_policy.category_code,
+            organization=claim.insurer.organization,
+            inspector=inspector,
+            requested_by=request.user,
+            status=MultilineAssessment.Status.SCHEDULED,
+            scheduled_at=serializer.validated_data["scheduled_at"],
+            location=serializer.validated_data["location"],
+        )
+        if claim.status == Claim.Status.UNDER_REVIEW:
+            self._advance(claim, Claim.Status.INSPECTION_SCHEDULED, request.user, "Assessment scheduled")
+        notify(inspector, "Multiline assessment assigned", f"{assessment.assessment_number} for {claim.claim_number}.", "inspection")
+        notify(claim.customer, "Assessment scheduled", "A multiline loss assessment has been scheduled.", "claim")
+        log_action(
+            request.user,
+            "claim.multiline_assessment_scheduled",
+            claim,
+            changes={"assessment": assessment.assessment_number},
+        )
+        clear_claim_relation_cache(claim)
         return Response(ClaimSerializer(claim).data, status=status.HTTP_201_CREATED)
 
     @action(detail=True, methods=["post"])
@@ -281,7 +337,7 @@ class ClaimViewSet(viewsets.ModelViewSet):
                     claim.documents.all(), many=True, context=self.get_serializer_context()
                 ).data
             )
-        if claim.customer_id != request.user.id and claim.policy.insurer.organization_id not in user_org_ids(request.user):
+        if claim.customer_id != request.user.id and claim.insurer_organization_id not in user_org_ids(request.user):
             if not is_platform_admin(request.user):
                 raise PermissionDenied("Not allowed.")
         serializer = ClaimDocumentSerializer(data=request.data, context=self.get_serializer_context())
@@ -311,7 +367,7 @@ class ClaimViewSet(viewsets.ModelViewSet):
     )
     def download_document(self, request, pk=None, doc_id=None):
         claim = self.get_object()
-        if claim.customer_id != request.user.id and claim.policy.insurer.organization_id not in user_org_ids(request.user):
+        if claim.customer_id != request.user.id and claim.insurer_organization_id not in user_org_ids(request.user):
             if not is_platform_admin(request.user):
                 raise PermissionDenied("Not allowed.")
         doc = get_object_or_404(ClaimDocument, pk=doc_id, claim=claim)

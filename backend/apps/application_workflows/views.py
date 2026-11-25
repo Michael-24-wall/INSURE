@@ -398,6 +398,25 @@ class ApplicationWorkflowViewSet(viewsets.ReadOnlyModelViewSet):
         handoff = mark_ready_for_issuance(workflow, request.user, request=request)
         return Response(ApplicationIssuanceHandoffSerializer(handoff).data)
 
+    @action(detail=True, methods=["post"], url_path="issue-policy")
+    def issue_policy(self, request, pk=None):
+        from apps.policy_issuance.serializers import MultilinePolicySerializer, PolicyIssueSerializer
+        from apps.policy_issuance.services import issue_policy
+
+        workflow = self.get_object()
+        assert_insurer_action(request.user, workflow)
+        serializer = PolicyIssueSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        policy = issue_policy(
+            workflow,
+            request.user,
+            serializer.validated_data["start_date"],
+            serializer.validated_data["end_date"],
+            provider_reference=serializer.validated_data.get("provider_reference", ""),
+            request=request,
+        )
+        return Response(MultilinePolicySerializer(policy, context={"request": request}).data, status=status.HTTP_201_CREATED)
+
     @action(detail=True, methods=["post"], url_path="ensure-underwriting-case")
     def ensure_underwriting_case(self, request, pk=None):
         workflow = self.get_object()

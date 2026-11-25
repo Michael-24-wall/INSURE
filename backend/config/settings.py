@@ -25,6 +25,7 @@ if "test" in sys.argv:
     os.environ.setdefault("THROTTLE_WEBHOOK", "100000/minute")
     os.environ.setdefault("THROTTLE_AI", "100000/minute")
     os.environ.setdefault("THROTTLE_SEARCH", "100000/minute")
+    os.environ.setdefault("THROTTLE_KRA", "100000/minute")
     os.environ["EMAIL_BACKEND"] = "django.core.mail.backends.locmem.EmailBackend"
     os.environ["NOTIFICATION_CHANNELS"] = "in_app"
 
@@ -70,6 +71,7 @@ INSTALLED_APPS = [
     "apps.accounts",
     "apps.organizations",
     "apps.broker_network",
+    "apps.broker_content",
     "apps.customer_attribution",
     "apps.insurer_crm",
     "apps.business_network",
@@ -79,6 +81,7 @@ INSTALLED_APPS = [
     "apps.dynamic_quotation",
     "apps.underwriting",
     "apps.application_workflows",
+    "apps.policy_issuance",
     "apps.inspections",
     "apps.claims",
     "apps.payments",
@@ -142,6 +145,10 @@ else:
             "NAME": BASE_DIR / "db.sqlite3",
         }
     }
+
+if "test" in sys.argv and "sqlite3" in DATABASES["default"]["ENGINE"]:
+    DATABASES["default"].setdefault("OPTIONS", {})["timeout"] = 30
+    DATABASES["default"]["OPTIONS"]["init_command"] = "PRAGMA journal_mode=WAL;"
 
 if PROMETHEUS_METRICS_ENABLED:
     _PROMETHEUS_ENGINES = {
@@ -207,6 +214,7 @@ REST_FRAMEWORK = {
         "search": env("THROTTLE_SEARCH", "300/hour"),
         "referral": env("THROTTLE_REFERRAL", "12/hour"),
         "referral_user": env("THROTTLE_REFERRAL_USER", "60/hour"),
+        "kra": env("THROTTLE_KRA", "5/minute"),
     },
 }
 
@@ -279,6 +287,18 @@ CELERY_BEAT_SCHEDULE = {
         "task": "apps.payments.tasks.timeout_stale_payments",
         "schedule": 900.0,
     },
+    "expire-dynamic-quotations": {
+        "task": "apps.common.tasks.expire_dynamic_quotations",
+        "schedule": 3600.0,
+    },
+    "expire-application-workflows": {
+        "task": "apps.common.tasks.expire_application_workflows",
+        "schedule": 3600.0,
+    },
+    "expire-underwriting-assessments": {
+        "task": "apps.common.tasks.expire_underwriting_assessments",
+        "schedule": 3600.0,
+    },
     "expire-quotation-requests": {
         "task": "apps.insurance.tasks.expire_quotation_requests",
         "schedule": 3600.0,
@@ -289,6 +309,10 @@ CELERY_BEAT_SCHEDULE = {
     },
     "send-renewal-reminders": {
         "task": "apps.insurance.tasks.send_renewal_reminders",
+        "schedule": 86400.0,
+    },
+    "send-multiline-renewal-reminders": {
+        "task": "apps.policy_issuance.tasks.send_multiline_renewal_reminders",
         "schedule": 86400.0,
     },
 }
@@ -344,6 +368,23 @@ PAYMENT_MPESA_TIMEOUT_MINUTES = int(env("PAYMENT_MPESA_TIMEOUT_MINUTES", 15))
 PAYMENT_BANK_TIMEOUT_DAYS = int(env("PAYMENT_BANK_TIMEOUT_DAYS", 7))
 PAYMENT_CARD_TIMEOUT_MINUTES = int(env("PAYMENT_CARD_TIMEOUT_MINUTES", 30))
 
+GAVACONNECT_ENVIRONMENT = env("GAVACONNECT_ENVIRONMENT", "sandbox").strip().lower()
+GAVACONNECT_CONSUMER_KEY = env("GAVACONNECT_CONSUMER_KEY", "")
+GAVACONNECT_CONSUMER_SECRET = env("GAVACONNECT_CONSUMER_SECRET", "")
+GAVACONNECT_TOKEN_URL = env(
+    "GAVACONNECT_TOKEN_URL",
+    "https://sbx.kra.go.ke/v1/token/generate?grant_type=client_credentials",
+)
+GAVACONNECT_PIN_CHECKER_URL = env(
+    "GAVACONNECT_PIN_CHECKER_URL",
+    "https://sbx.kra.go.ke/checker/v1/pinbypin",
+)
+GAVACONNECT_TIMEOUT_SECONDS = int(env("GAVACONNECT_TIMEOUT_SECONDS", 8))
+GAVACONNECT_MAX_RETRIES = int(env("GAVACONNECT_MAX_RETRIES", 2))
+GAVACONNECT_TOKEN_EXPIRY_BUFFER_SECONDS = int(env("GAVACONNECT_TOKEN_EXPIRY_BUFFER_SECONDS", 60))
+GAVACONNECT_TOKEN_LOCK_TIMEOUT_SECONDS = int(env("GAVACONNECT_TOKEN_LOCK_TIMEOUT_SECONDS", 10))
+GAVACONNECT_VERIFY_LOCK_TIMEOUT_SECONDS = int(env("GAVACONNECT_VERIFY_LOCK_TIMEOUT_SECONDS", 30))
+
 # Compliance. Enable in production to block policy issuance until the
 # policyholder's KYC is verified.
 KYC_REQUIRED_FOR_POLICY_ISSUANCE = env_bool("KYC_REQUIRED_FOR_POLICY_ISSUANCE", False)
@@ -385,6 +426,12 @@ SUPPORT_EMAIL = env("SUPPORT_EMAIL", "")
 ENABLE_SECURITY_ALERTS = env_bool("ENABLE_SECURITY_ALERTS", False)
 DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", "no-reply@autoinssure.local")
 EMAIL_BACKEND = env("EMAIL_BACKEND", "django.core.mail.backends.console.EmailBackend")
+if not DEBUG and EMAIL_BACKEND == "django.core.mail.backends.console.EmailBackend":
+    from django.core.exceptions import ImproperlyConfigured
+
+    raise ImproperlyConfigured(
+        "EMAIL_BACKEND must not use the console backend when DJANGO_DEBUG is off."
+    )
 EMAIL_HOST = env("EMAIL_HOST", "")
 EMAIL_PORT = int(env("EMAIL_PORT", "587"))
 EMAIL_HOST_USER = env("EMAIL_HOST_USER", "")

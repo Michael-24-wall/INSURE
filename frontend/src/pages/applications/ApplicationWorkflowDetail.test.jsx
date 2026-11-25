@@ -138,6 +138,34 @@ describe("ApplicationWorkflowDetail", () => {
     expect(api.post).not.toHaveBeenCalled();
   });
 
+  it("issues a policy from a ready handoff with explicit cover dates", () => {
+    const readyDetail = {
+      ...detail,
+      status: "ready_for_policy_issuance",
+      readiness: { ready: true, blockers: [] },
+      issuance_handoff: { status: "ready", external_reference: "" },
+    };
+    vi.mocked(useQuery).mockImplementation(({ queryKey }) => {
+      if (queryKey[0] === "application-workflow") return { isLoading: false, isError: false, data: readyDetail };
+      if (queryKey[0] === "application-workflow-categories") return { isLoading: false, isError: false, data: schemasResponse };
+      return { isLoading: false, isError: false, data: formResponse };
+    });
+    renderDetail();
+
+    fireEvent.click(screen.getByRole("button", { name: "Issue policy" }));
+    const dialog = screen.getByRole("dialog");
+    fireEvent.change(within(dialog).getByLabelText(/Start date/), { target: { value: "2026-01-01" } });
+    fireEvent.change(within(dialog).getByLabelText(/End date/), { target: { value: "2026-12-31" } });
+    fireEvent.change(within(dialog).getByLabelText(/Provider reference/), { target: { value: "INS-9" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Issue policy" }));
+
+    expect(api.post).toHaveBeenCalledWith("/applications/workflows/wf-1/issue-policy/", {
+      start_date: "2026-01-01",
+      end_date: "2026-12-31",
+      provider_reference: "INS-9",
+    });
+  });
+
   it("shows customer withdrawal only at backend-authorised stages", () => {
     renderCustomerDetail("submitted");
     expect(screen.getByRole("button", { name: "Withdraw" })).toBeTruthy();

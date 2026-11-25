@@ -40,7 +40,9 @@ export default function ClaimDetail() {
     queryFn: async () => (await api.get(`/claims/${id}/`)).data,
   });
   const isCustomer = user?.role === "customer";
+  const isAdmin = ["admin", "super_admin"].includes(user?.role);
   const isProvider = ["provider_admin", "provider_staff", "claims_officer", "admin", "super_admin"].includes(user?.role);
+  const canAssign = ["provider_admin", "provider_staff", "admin", "super_admin"].includes(user?.role);
   const orgId = user?.memberships?.[0]?.organization_id;
 
   const members = useQuery({
@@ -48,9 +50,16 @@ export default function ClaimDetail() {
     queryFn: async () => (await api.get(`/organizations/${orgId}/members/`)).data,
     enabled: Boolean(orgId) && isProvider,
   });
+  const adminInspectors = useQuery({
+    queryKey: ["inspectors", "admin"],
+    queryFn: async () => (await api.get("/auth/users/?role=inspector&page_size=100")).data,
+    enabled: isAdmin,
+  });
 
   const memberRows = listData(members.data);
-  const inspectors = memberRows.filter((member) => member.user_role === "inspector" || member.role === "inspector");
+  const inspectorOptions = isAdmin
+    ? listData(adminInspectors.data).map((inspector) => ({ value: inspector.id, label: inspector.full_name || inspector.email }))
+    : memberRows.filter((member) => member.user_role === "inspector" || member.role === "inspector").map((member) => ({ value: member.user, label: member.user_name }));
   const officers = memberRows.filter((member) => ["claims_officer", "provider_admin"].includes(member.user_role));
 
   const claim = claimQuery.data;
@@ -58,7 +67,12 @@ export default function ClaimDetail() {
     if (!claim || isCustomer) return [];
     const map = {
       submitted: [["review", "Start review"], ["reject", "Reject"]],
-      under_review: [["request-info", "Request information"], ["schedule-inspection", "Schedule inspection"], ["approve", "Approve"], ["reject", "Reject"]],
+      under_review: [
+        ["request-info", "Request information"],
+        claim.subject_kind === "multiline" ? ["schedule-multiline-assessment", "Schedule assessment"] : ["schedule-inspection", "Schedule inspection"],
+        ["approve", "Approve"],
+        ["reject", "Reject"],
+      ],
       info_required: [["review", "Resume review"], ["reject", "Reject"]],
       inspection_scheduled: [["assess", "Start assessment"], ["reject", "Reject"]],
       assessment: [["approve", "Approve"], ["reject", "Reject"]],
@@ -117,14 +131,13 @@ export default function ClaimDetail() {
     setModal(key);
     if (key === "approve") setApprovedAmount(claim.approved_amount || claim.amount_claimed);
     if (key === "settle") setSettleForm({ settled_amount: claim.approved_amount || claim.amount_claimed, settlement_reference: "" });
-    if (key === "schedule-inspection") setInspectionForm({ inspector: "", scheduled_at: localDateTimeISO(24), location: claim.location });
+    if (["schedule-inspection", "schedule-multiline-assessment"].includes(key)) setInspectionForm({ inspector: "", scheduled_at: localDateTimeISO(24), location: claim.location });
   }
 
   function submitAction(event) {
     event?.preventDefault();
     setError("");
-    const keyMap = { "request-info": "request-info", "schedule-inspection": "schedule-inspection" };
-    const path = keyMap[modal] || modal;
+    const path = modal;
     let body = { notes };
     if (modal === "approve") body = { approved_amount: Number(approvedAmount), notes };
     if (modal === "reject") body = { notes };
@@ -132,13 +145,13 @@ export default function ClaimDetail() {
       if (!settleForm.settlement_reference.trim()) { setError("Enter the settlement reference."); return; }
       body = { settled_amount: Number(settleForm.settled_amount), settlement_reference: settleForm.settlement_reference.trim() };
     }
-    if (modal === "schedule-inspection") {
+    if (["schedule-inspection", "schedule-multiline-assessment"].includes(modal)) {
       if (!inspectionForm.inspector || !inspectionForm.scheduled_at || !inspectionForm.location.trim()) {
         setError("Choose an inspector and enter the schedule and location.");
         return;
       }
       const scheduledAt = new Date(inspectionForm.scheduled_at);
-      if (Number.isNaN(scheduledAt.getTime())) { setError("Enter a valid inspection date and time."); return; }
+      if (Number.isNaN(scheduledAt.getTime())) { setError("Enter a valid assessment date and time."); return; }
       body = { ...inspectionForm, location: inspectionForm.location.trim(), scheduled_at: scheduledAt.toISOString() };
     }
     mutate.mutate({ key: path, body });
@@ -158,7 +171,7 @@ export default function ClaimDetail() {
             <StatusBadge status={claim.status} />
           </div>
           <h1 className="mt-2 font-display text-2xl font-bold tracking-tight text-ink-950 sm:text-3xl">{claim.claim_type?.replace(/_/g, " ")} claim</h1>
-          <p className="mt-2 text-sm text-ink-500">{claim.vehicle_summary?.registration_number} · {claim.policy_number} · {claim.insurer_name}</p>
+          <p className="mt-2 text-sm text-ink-500">{claim.subject_summary?.label || claim.vehicle_summary?.registration_number || "Insurance protection"} · {claim.policy_number} · {claim.insurer_name}</p>
         </div>
         <div className="flex flex-wrap gap-2">
           {actions.map(([key, label]) => (
@@ -176,6 +189,8 @@ export default function ClaimDetail() {
           <div className="surface p-6">
             <h2 className="font-display text-lg font-bold text-ink-950">Incident details</h2>
             <div className="mt-5 grid gap-5 sm:grid-cols-3">
+              <DetailItem label="Coverage">{claim.subject_summary?.label || claim.vehicle_summary?.registration_number || "Motor policy"}</DetailItem>
+              <DetailItem label="Policy number">{claim.policy_number || "—"}</DetailItem>
               <DetailItem label="Incident date">{formatDate(claim.incident_date)}</DetailItem>
               <DetailItem label="Incident time">{claim.incident_time || "—"}</DetailItem>
               <DetailItem label="Amount claimed">{formatCurrency(claim.amount_claimed)}</DetailItem>
@@ -229,10 +244,24 @@ export default function ClaimDetail() {
             <p className="mt-4 text-xs leading-relaxed text-white/55">Claims are assessed against the policy terms. Keep all evidence and correspondence available.</p>
           </div>
 
+          {!isCustomer && claim.multiline_assessment_ids?.length > 0 && (
+            <div className="surface p-5">
+              <h2 className="font-display text-base font-bold text-ink-950">Multiline assessments</h2>
+              <div className="mt-4 space-y-2">
+                {claim.multiline_assessment_ids.map((assessmentId) => (
+                  <Link key={assessmentId} to={`/claims/multiline-assessments/${assessmentId}`} className="flex items-center justify-between rounded-xl border border-ink-100 p-3 text-xs font-semibold text-brand-700 hover:bg-brand-50">
+                    Open assessment {assessmentId.slice(0, 8)}
+                    <ArrowLeft className="h-3.5 w-3.5 rotate-180" />
+                  </Link>
+                ))}
+              </div>
+            </div>
+          )}
+
           <div className="surface p-5">
             <div className="flex items-center justify-between gap-3">
               <h2 className="font-display text-base font-bold text-ink-950">Claim timeline</h2>
-              {isProvider && claim.status === "submitted" && officers.length > 0 && (
+              {canAssign && claim.status === "submitted" && officers.length > 0 && (
                 <Button size="sm" variant="ghost" icon={UserRound} onClick={() => setModal("assign")}>Assign</Button>
               )}
             </div>
@@ -296,6 +325,8 @@ export default function ClaimDetail() {
         title={{
           review: "Start claim review",
           "request-info": "Request more information",
+          "schedule-inspection": "Schedule inspection",
+          "schedule-multiline-assessment": "Schedule multiline assessment",
           approve: "Approve claim",
           reject: "Reject claim",
           settle: "Record settlement",
@@ -314,9 +345,9 @@ export default function ClaimDetail() {
               <Input label="Settlement reference" required value={settleForm.settlement_reference} onChange={(event) => setSettleForm((current) => ({ ...current, settlement_reference: event.target.value }))} />
             </>
           )}
-          {modal === "schedule-inspection" && (
+          {["schedule-inspection", "schedule-multiline-assessment"].includes(modal) && (
             <>
-              <Select label="Inspector" required placeholder="Select inspector" value={inspectionForm.inspector} onChange={(event) => setInspectionForm((current) => ({ ...current, inspector: event.target.value }))} options={inspectors.map((inspector) => ({ value: inspector.user, label: inspector.user_name }))} />
+              <Select label="Inspector" required placeholder="Select inspector" value={inspectionForm.inspector} onChange={(event) => setInspectionForm((current) => ({ ...current, inspector: event.target.value }))} options={inspectorOptions} />
               <Input label="Scheduled at" type="datetime-local" required value={inspectionForm.scheduled_at} onChange={(event) => setInspectionForm((current) => ({ ...current, scheduled_at: event.target.value }))} />
               <Input label="Location" required value={inspectionForm.location} onChange={(event) => setInspectionForm((current) => ({ ...current, location: event.target.value }))} />
             </>

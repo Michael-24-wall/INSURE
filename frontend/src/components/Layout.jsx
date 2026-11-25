@@ -19,6 +19,7 @@ import {
   Network,
   Package,
   ReceiptText,
+  RefreshCcw,
   ScrollText,
   Settings,
   ShieldAlert,
@@ -43,14 +44,18 @@ import { Badge, cn } from "./ui";
 const customerNav = [
   { to: "/app", label: "Overview", icon: LayoutDashboard, end: true },
   { to: "/app/marketplace", label: "Insurance marketplace", icon: Store },
+  { to: "/app/broker-content", label: "Broker content", icon: ScrollText },
   { to: "/app/policies", label: "Policies", icon: ShieldCheck },
+  { to: "/app/multiline-policies", label: "Multiline policies", icon: Layers },
   { to: "/app/quotes", label: "Quotations", icon: FileSearch },
   { to: "/app/quotations", label: "Dynamic quotations", icon: FileSearch },
   { to: "/app/applications", label: "Applications", icon: ClipboardList },
   { to: "/app/application-workflows", label: "Shared applications", icon: ClipboardList },
   { to: "/app/underwriting", label: "Underwriting", icon: ClipboardList },
   { to: "/app/claims", label: "Claims", icon: TriangleAlert },
+  { to: "/inspections/multiline-assessments", label: "Multiline assessments", icon: ClipboardList },
   { to: "/app/payments", label: "Payments", icon: Wallet },
+  { to: "/finance/cash-status", label: "Cash status", icon: ReceiptText },
   { to: "/app/vehicles", label: "My vehicles", icon: Car },
   { to: "/app/attribution", label: "Broker attribution", icon: ShieldCheck },
 ];
@@ -75,10 +80,15 @@ const providerNav = [
   { to: "/provider/applications", label: "Applications", icon: ClipboardList, permission: "applications" },
   { to: "/provider/application-workflows", label: "Shared applications", icon: ClipboardList, permission: "applications" },
   { to: "/provider/policies", label: "Policies", icon: ShieldCheck, permission: "policies" },
+  { to: "/provider/multiline-policies", label: "Multiline policies", icon: Layers, permission: "policies" },
   { to: "/claims", label: "Claims", icon: TriangleAlert, permission: "claims" },
+  { to: "/claims/multiline-assessments", label: "Multiline assessments", icon: ClipboardList, permission: "claims" },
   { to: "/provider/payments", label: "Payments", icon: Wallet, permission: "finance" },
+  { to: "/provider/payment-settings", label: "Payment settings", icon: Wallet, permission: "finance" },
+  { to: "/provider/renewals", label: "Renewal queue", icon: RefreshCcw, permission: "applications" },
   { to: "/provider/analytics", label: "Executive analytics", icon: Gauge, permission: "analytics" },
   { to: "/provider/analytics/finance", label: "Financial reporting", icon: ReceiptText, permission: "finance" },
+  { to: "/finance/cash-status", label: "Cash status", icon: ReceiptText, permission: "finance" },
   { to: "/provider/analytics/claims", label: "Claims analytics", icon: TriangleAlert, permission: "claims" },
   { to: "/provider/analytics/products", label: "Product performance", icon: Package, permission: "products" },
   { to: "/provider/analytics/brokers", label: "Broker performance", icon: ShieldCheck, permission: "brokers" },
@@ -108,10 +118,12 @@ const brokerNav = [
 const inspectorNav = [
   { to: "/inspector", label: "Overview", icon: LayoutDashboard, end: true },
   { to: "/inspector/inspections", label: "My inspections", icon: CalendarCheck },
+  { to: "/inspector/multiline-assessments", label: "Multiline assessments", icon: ClipboardList },
 ];
 
 const claimsNav = [
   { to: "/claims", label: "Claims workspace", icon: TriangleAlert, end: true },
+  { to: "/claims/multiline-assessments", label: "Multiline assessments", icon: ClipboardList },
   { to: "/inspections", label: "Inspections", icon: CalendarCheck },
 ];
 
@@ -125,19 +137,23 @@ const adminNav = [
   { to: "/admin/quotation-config", label: "Quotation configuration", icon: Settings },
   { to: "/admin/underwriting", label: "Underwriting oversight", icon: ClipboardList },
   { to: "/admin/application-workflows", label: "Shared applications", icon: ClipboardList },
+  { to: "/admin/multiline-policies", label: "Multiline policies", icon: Layers },
   { to: "/admin/deals", label: "Deal approvals", icon: Tag },
   { to: "/admin/attribution", label: "Attribution oversight", icon: ShieldAlert },
   { to: "/claims", label: "Claims", icon: TriangleAlert },
+  { to: "/claims/multiline-assessments", label: "Multiline assessments", icon: ClipboardList },
   { to: "/inspections", label: "Inspections", icon: CalendarCheck },
   { to: "/admin/audit", label: "Audit log", icon: ScrollText },
   { to: "/admin/analytics", label: "Platform analytics", icon: Gauge },
   { to: "/admin/reports", label: "Report center", icon: ReceiptText },
+  { to: "/finance/cash-status", label: "Cash status", icon: ReceiptText },
   { to: "/admin/settings", label: "Settings", icon: Settings },
 ];
 
 const agentNav = [
   { to: "/agent", label: "Overview", icon: LayoutDashboard, end: true },
   { to: "/agent/policies", label: "Policies", icon: ShieldCheck },
+  { to: "/agent/multiline-policies", label: "Multiline policies", icon: Layers },
   { to: "/agent/commissions", label: "Commissions", icon: ReceiptText },
 ];
 
@@ -170,10 +186,17 @@ const detailTitles = [
   ["/broker/application-workflows/", "Application workflow"],
   ["/admin/application-workflows/", "Application workflow"],
   ["/app/policies/", "Policy detail"],
+  ["/app/multiline-policies/", "Multiline policy detail"],
   ["/app/claims/", "Claim detail"],
   ["/provider/quotes/", "Quotation detail"],
   ["/provider/applications/", "Application detail"],
   ["/provider/policies/", "Policy detail"],
+  ["/provider/multiline-policies/", "Multiline policy detail"],
+  ["/admin/multiline-policies/", "Multiline policy detail"],
+  ["/agent/multiline-policies/", "Multiline policy detail"],
+  ["/inspector/multiline-assessments/", "Multiline assessment detail"],
+  ["/claims/multiline-assessments/", "Multiline assessment detail"],
+  ["/inspections/multiline-assessments/", "Multiline assessment detail"],
   ["/inspector/inspections/", "Inspection detail"],
   ["/inspections/", "Inspection detail"],
   ["/claims/", "Claim detail"],
@@ -193,6 +216,7 @@ const pageTitles = {
   "/app": "Overview",
   "/app/vehicles": "My vehicles",
   "/app/marketplace": "Insurance marketplace",
+  "/app/broker-content": "Broker content & enquiries",
   "/app/quotes": "Quotations",
   "/app/quotations": "Dynamic quotations",
   "/app/quotations/compare": "Compare quotations",
@@ -201,6 +225,7 @@ const pageTitles = {
   "/app/application-workflows": "Insurance applications",
   "/app/application-workflows/new": "Start application",
   "/app/policies": "Policies",
+  "/app/multiline-policies": "Multiline policies",
   "/app/claims": "Claims",
   "/app/payments": "Payments",
   "/app/attribution": "Broker attribution",
@@ -221,7 +246,10 @@ const pageTitles = {
   "/provider/applications": "Applications",
   "/provider/application-workflows": "Insurance applications",
   "/provider/policies": "Policies",
+  "/provider/multiline-policies": "Multiline policies",
   "/provider/payments": "Payments",
+  "/provider/payment-settings": "Payment settings",
+  "/provider/renewals": "Renewal queue",
   "/provider/analytics": "Executive analytics",
   "/provider/analytics/finance": "Financial reporting",
   "/provider/analytics/claims": "Claims analytics",
@@ -231,6 +259,9 @@ const pageTitles = {
   "/provider/reports": "Report center",
   "/inspector": "Inspector overview",
   "/inspector/inspections": "My inspections",
+  "/inspector/multiline-assessments": "Multiline assessments",
+  "/claims/multiline-assessments": "Multiline assessments",
+  "/inspections/multiline-assessments": "Multiline assessments",
   "/claims": "Claims workspace",
   "/inspections": "Inspections",
   "/admin": "Platform overview",
@@ -241,6 +272,7 @@ const pageTitles = {
   "/admin/quotation-config": "Quotation configuration",
   "/admin/underwriting": "Underwriting oversight",
   "/admin/application-workflows": "Insurance applications",
+  "/admin/multiline-policies": "Multiline policies",
   "/admin/deals": "Deal approvals",
   "/admin/attribution": "Attribution oversight",
   "/admin/audit": "Audit log",
@@ -249,6 +281,7 @@ const pageTitles = {
   "/admin/settings": "Platform settings",
   "/agent": "Agent overview",
   "/agent/policies": "Policies",
+  "/agent/multiline-policies": "Multiline policies",
   "/agent/commissions": "Commissions",
   "/broker": "Broker overview",
   "/broker/referrals": "Customer referrals",
@@ -264,6 +297,8 @@ const pageTitles = {
   "/dealer/applications": "Applications",
   "/provider/network": "Business network",
   "/notifications": "Notifications",
+  "/settings/notifications": "Notification settings",
+  "/finance/cash-status": "Cash status",
   "/profile": "Profile",
   "/invitations/accept": "Organisation invitation",
 };
@@ -361,6 +396,18 @@ export function AppShell() {
               {unread?.count > 0 && (
                 <span className="ml-auto grid min-w-5 place-items-center rounded-full bg-red-500 px-1.5 py-0.5 text-[10px] font-bold text-white">{unread.count}</span>
               )}
+            </NavLink>
+            <NavLink
+              to="/settings/notifications"
+              className={({ isActive }) =>
+                cn(
+                  "flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition",
+                  isActive ? "bg-brand-500 text-white" : "text-white/65 hover:bg-white/8 hover:text-white"
+                )
+              }
+            >
+              <Settings className="h-[18px] w-[18px]" />
+              Notification settings
             </NavLink>
             <NavLink
               to="/profile"

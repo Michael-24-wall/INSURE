@@ -1,18 +1,34 @@
-from rest_framework import viewsets
+from django.conf import settings
+from django.core.cache import cache
+from rest_framework import status, viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
+from rest_framework.throttling import UserRateThrottle
+from rest_framework.views import APIView
 
 from apps.accounts.models import User
 from apps.audit.services import log_action
 from apps.common.models import is_platform_admin, user_org_ids
-from apps.common.permissions import IsPlatformAdmin
+from apps.common.permissions import IsCustomer, IsPlatformAdmin
 from apps.organizations.models import Organization
 
 from .adapters import safe_test
-from .models import Integration, IntegrationLog, WebhookEvent
-from .serializers import IntegrationLogSerializer, IntegrationSerializer, WebhookEventSerializer
+from .kra_auth import KraAuthenticationError, KraAuthService, KraInvalidResponse, KraNotConfigured, KraUnavailable
+from .kra_pin import KraPinFormatError, KraPinService
+from .models import Integration, IntegrationLog, KraPinVerification, WebhookEvent
+from .serializers import (
+    IntegrationLogSerializer,
+    IntegrationSerializer,
+    KraPinVerificationResultSerializer,
+    KraPinVerifySerializer,
+    WebhookEventSerializer,
+)
+
+
+class KraThrottle(UserRateThrottle):
+    scope = "kra"
 
 
 class IntegrationViewSet(viewsets.ModelViewSet):
@@ -83,3 +99,124 @@ class WebhookEventViewSet(viewsets.ReadOnlyModelViewSet):
     permission_classes = [IsPlatformAdmin]
     queryset = WebhookEvent.objects.all().order_by("-created_at")
     filterset_fields = ["provider", "processed", "signature_valid"]
+
+
+class KraTestAuthView(APIView):
+    permission_classes = [IsPlatformAdmin]
+    throttle_classes = [KraThrottle]
+
+    def post(self, request):
+        try:
+            result = KraAuthService().test_authentication()
+        except KraNotConfigured:
+            log_action(request.user, "kra.auth_failed", entity_type="KraAuth", entity_id="sandbox")
+            return Response(
+                {"success": False, "detail": "KRA authentication is not configured."},
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
+        except KraAuthenticationError:
+            log_action(request.user, "kra.auth_failed", entity_type="KraAuth", entity_id="sandbox")
+            return Response(
+                {"success": False, "detail": "KRA authentication failed."},
+                status=status.HTTP_502_BAD_GATEWAY,
+            )
+        except KraInvalidResponse:
+            log_action(request.user, "kra.auth_failed", entity_type="KraAuth", entity_id="sandbox")
+            return Response(
+                {"success": False, "detail": "KRA returned an invalid authentication response."},
+                status=status.HTTP_502_BAD_GATEWAY,
+            )
+        except KraUnavailable:
+            log_action(request.user, "kra.auth_failed", entity_type="KraAuth", entity_id="sandbox")
+            return Response(
+                {"success": False, "detail": "KRA service is temporarily unavailable."},
+                status=status.HTTP_504_GATEWAY_TIMEOUT,
+            )
+        log_action(
+            request.user,
+            "kra.auth_tested",
+            entity_type="KraAuth",
+            entity_id="sandbox",
+            changes={"expires_in": result["expires_in"]},
+        )
+        return Response(result)
+
+
+class KraPinVerifyView(APIView):
+    permission_classes = [IsAuthenticated, IsCustomer]
+    throttle_classes = [KraThrottle]
+
+    def post(self, request):
+        serializer = KraPinVerifySerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        pin = serializer.validated_data["kra_pin"]
+        purpose = serializer.validated_data["purpose"]
+        service = KraPinService()
+        fingerprint = service.pin_fingerprint(pin)
+        lock_key = f"gavaconnect:verify:{request.user.pk}:{fingerprint}"
+        lock_timeout = max(5, int(getattr(settings, "GAVACONNECT_VERIFY_LOCK_TIMEOUT_SECONDS", 30)))
+        if not cache.add(lock_key, "1", lock_timeout):
+            return Response(
+                {"detail": "A verification for this PIN is already in progress."},
+                status=status.HTTP_409_CONFLICT,
+            )
+
+        try:
+            result = service.verify(pin)
+            record = self._record(request, fingerprint, purpose, result)
+            payload = KraPinVerificationResultSerializer(result).data
+            payload["verification_id"] = str(record.pk)
+            return Response(payload)
+        except KraPinFormatError as exc:
+            self._record(request, fingerprint, purpose, {"status": "error", "response_code": ""})
+            return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+        except KraNotConfigured:
+            self._record(request, fingerprint, purpose, {"status": "unavailable", "response_code": ""})
+            return Response(
+                {"detail": "KRA PIN verification is not configured."},
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
+        except KraAuthenticationError:
+            self._record(request, fingerprint, purpose, {"status": "error", "response_code": ""})
+            return Response(
+                {"detail": "KRA authentication failed."},
+                status=status.HTTP_502_BAD_GATEWAY,
+            )
+        except KraUnavailable:
+            self._record(request, fingerprint, purpose, {"status": "unavailable", "response_code": ""})
+            return Response(
+                {"detail": "KRA service is temporarily unavailable."},
+                status=status.HTTP_504_GATEWAY_TIMEOUT,
+            )
+        except KraInvalidResponse:
+            self._record(request, fingerprint, purpose, {"status": "error", "response_code": ""})
+            return Response(
+                {"detail": "KRA returned an unexpected response."},
+                status=status.HTTP_502_BAD_GATEWAY,
+            )
+        finally:
+            cache.delete(lock_key)
+
+    def _record(self, request, fingerprint, purpose, result):
+        record = KraPinVerification.objects.create(
+            user=request.user,
+            purpose=purpose,
+            pin_fingerprint=fingerprint,
+            status=result.get("status", "error"),
+            response_code=result.get("response_code", ""),
+            pin_status=result.get("pin_status", ""),
+            taxpayer_type=result.get("taxpayer_type", ""),
+            transaction_id=result.get("transaction_id", ""),
+        )
+        log_action(
+            request.user,
+            "kra.pin_checked",
+            record,
+            changes={
+                "status": record.status,
+                "response_code": record.response_code,
+                "purpose": purpose,
+                "pin_fingerprint": fingerprint,
+            },
+        )
+        return record

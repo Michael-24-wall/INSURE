@@ -56,6 +56,9 @@ def validate_product_configuration(values, category_configuration):
     for item in definitions:
         if isinstance(item, dict) and item.get("key"):
             allowed[item["key"]] = item
+    for key, definition in allowed.items():
+        if definition.get("required") and key not in values:
+            raise ValidationError(f"{key} is required")
     for key, value in values.items():
         if key not in allowed:
             raise ValidationError(f"Unsupported configuration key: {key}")

@@ -13,6 +13,11 @@ class MarketplaceEvent(models.Model):
         QUOTE_REQUEST = "quote_request", "Quote request"
         APPLICATION_SUBMITTED = "application_submitted", "Application submitted"
         CONVERSION = "conversion", "Verified conversion"
+        CONTENT_VIEW = "content_view", "Broker content view"
+        CONTENT_SAVE = "content_save", "Broker content saved by customer"
+        CONTENT_FOLLOW = "content_follow", "Broker publisher followed by customer"
+        CONTENT_ENQUIRY = "content_enquiry", "Broker content enquiry"
+        CONTENT_REPORT = "content_report", "Broker content report"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     event_type = models.CharField(max_length=40, choices=EventType.choices, db_index=True)
@@ -29,6 +34,10 @@ class MarketplaceEvent(models.Model):
         settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="marketplace_events"
     )
     subject_hash = models.CharField(max_length=64, blank=True, db_index=True)
+    target_type = models.CharField(max_length=60, blank=True, db_index=True)
+    target_id = models.CharField(max_length=64, blank=True, db_index=True)
+    publisher_type = models.CharField(max_length=60, blank=True)
+    publisher_id = models.CharField(max_length=64, blank=True)
     dedupe_key = models.CharField(max_length=255, unique=True)
     metadata = models.JSONField(default=dict, blank=True)
     created_at = models.DateTimeField(auto_now_add=True, db_index=True)
@@ -39,6 +48,8 @@ class MarketplaceEvent(models.Model):
             models.Index(fields=["event_type", "created_at"], name="analytics_event_type_time_idx"),
             models.Index(fields=["insurer", "created_at"], name="analytics_insurer_time_idx"),
             models.Index(fields=["product", "created_at"], name="analytics_product_time_idx"),
+            models.Index(fields=["target_type", "target_id", "created_at"], name="analytics_target_time_idx"),
+            models.Index(fields=["publisher_type", "publisher_id", "created_at"], name="analytics_publisher_idx"),
         ]
 
     def __str__(self):

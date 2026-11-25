@@ -7,7 +7,7 @@ import { useAuth } from "../context/AuthContext";
 import { useToast } from "../context/ToastContext";
 import { formatDate, titleize } from "../lib/format";
 import { ROLE_LABELS } from "../lib/constants";
-import { Alert, Button, Input, PageHeader, PageLoader, StatusBadge } from "../components/ui";
+import { Alert, Button, Input, PageHeader, PageLoader, Select, StatusBadge } from "../components/ui";
 import { DetailItem } from "../components/DataTable";
 
 const PROFILE_FIELDS = {
@@ -26,6 +26,10 @@ export default function Profile() {
   const [passwords, setPasswords] = useState({ current_password: "", new_password: "", confirm: "" });
   const [weather, setWeather] = useState({ error: "", success: "" });
   const [twoFactor, setTwoFactor] = useState({ step: null, secret: "", uri: "", code: "", password: "" });
+  const [kraPin, setKraPin] = useState("");
+  const [kraPurpose, setKraPurpose] = useState("kyc");
+  const [kraConsent, setKraConsent] = useState(false);
+  const [kraResult, setKraResult] = useState(null);
 
   const query = useQuery({
     queryKey: ["profile"],
@@ -79,6 +83,24 @@ export default function Profile() {
     onError: (err) => setWeather({ error: getErrorMessage(err), success: "" }),
   });
 
+  const verifyKraPin = useMutation({
+    mutationFn: async () => (await api.post("/integrations/kra/verify-pin/", {
+      kra_pin: kraPin.trim().toUpperCase(),
+      purpose: kraPurpose,
+      consent: kraConsent,
+    })).data,
+    onSuccess: (data) => {
+      setKraResult(data);
+      setKraPin("");
+      setKraConsent(false);
+      toast.push("KRA PIN check completed.", "success");
+    },
+    onError: (err) => {
+      setKraResult({ status: "error", message: getErrorMessage(err) });
+      setKraPin("");
+    },
+  });
+
   const setupTwoFactor = useMutation({
     mutationFn: async () => (await api.post("/auth/2fa/setup/")).data,
     onSuccess: (data) => {
@@ -128,6 +150,12 @@ export default function Profile() {
       return;
     }
     changePassword.mutate();
+  }
+
+  function kraAlertTone() {
+    if (kraResult?.status === "verified") return "success";
+    if (["invalid", "suspended", "cancelled", "stopped"].includes(kraResult?.status)) return "warning";
+    return "error";
   }
 
   return (
@@ -219,6 +247,65 @@ export default function Profile() {
                   <Button onClick={() => submitKyc.mutate()} loading={submitKyc.isPending}>Submit for review</Button>
                 )}
                 {me[profileKey].kyc_status === "pending" && <Alert tone="info">Your documents are pending review.</Alert>}
+              </div>
+            </div>
+          )}
+
+          {me.role === "customer" && (
+            <div className="surface p-5">
+              <div className="flex items-center gap-2">
+                <BadgeCheck className="h-4 w-4 text-brand-600" />
+                <h2 className="font-display text-base font-bold text-ink-950">KRA PIN verification</h2>
+              </div>
+              <p className="mt-1 text-xs text-ink-400">Verify your taxpayer PIN through the official GavaConnect sandbox.</p>
+              <div className="mt-4 space-y-3">
+                <Input
+                  label="KRA PIN"
+                  type="password"
+                  value={kraPin}
+                  onChange={(event) => setKraPin(event.target.value)}
+                  placeholder="P318295670X"
+                  hint="Format: A or P, 9 digits, then a letter."
+                />
+                <Select
+                  label="Lawful purpose"
+                  value={kraPurpose}
+                  onChange={(event) => setKraPurpose(event.target.value)}
+                  options={[
+                    { value: "kyc", label: "KYC" },
+                    { value: "policy_application", label: "Policy application" },
+                    { value: "claims", label: "Claims" },
+                    { value: "onboarding", label: "Onboarding" },
+                  ]}
+                />
+                <label className="flex items-start gap-2 text-xs text-ink-600">
+                  <input
+                    type="checkbox"
+                    className="mt-0.5 h-4 w-4 rounded border-ink-300 text-brand-600"
+                    checked={kraConsent}
+                    onChange={(event) => setKraConsent(event.target.checked)}
+                  />
+                  I consent to INSURECONNECT checking this PIN with KRA for the selected purpose.
+                </label>
+                {kraResult && (
+                  <Alert tone={kraAlertTone()} title={kraResult.message}>
+                    {kraResult.status === "verified" ? (
+                      <>
+                        <span>{kraResult.taxpayer_name || "Taxpayer name unavailable"}</span>
+                        <span className="block text-xs opacity-80">{kraResult.taxpayer_type || "Taxpayer type unavailable"}</span>
+                      </>
+                    ) : (
+                      <span>Status: {kraResult.pin_status || kraResult.status}</span>
+                    )}
+                  </Alert>
+                )}
+                <Button
+                  onClick={() => verifyKraPin.mutate()}
+                  loading={verifyKraPin.isPending}
+                  disabled={!kraConsent || kraPin.trim().length !== 11}
+                >
+                  Verify PIN
+                </Button>
               </div>
             </div>
           )}

@@ -1,10 +1,14 @@
 from django.urls import include, path
 from rest_framework.routers import DefaultRouter
 
-from .views import IntegrationViewSet, WebhookEventViewSet
+from .views import IntegrationViewSet, KraPinVerifyView, KraTestAuthView, WebhookEventViewSet
 
 router = DefaultRouter()
 router.register("webhook-events", WebhookEventViewSet, basename="webhook-events")
 router.register("", IntegrationViewSet, basename="integrations")
 
-urlpatterns = [path("", include(router.urls))]
+urlpatterns = [
+    path("kra/test-auth/", KraTestAuthView.as_view(), name="kra-test-auth"),
+    path("kra/verify-pin/", KraPinVerifyView.as_view(), name="kra-verify-pin"),
+    path("", include(router.urls)),
+]

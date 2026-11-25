@@ -39,6 +39,10 @@ export default function Register() {
   const [result, setResult] = useState(null);
   const [verifyOpen, setVerifyOpen] = useState(false);
   const [verifying, setVerifying] = useState(false);
+  const [otp, setOtp] = useState("");
+  const [resending, setResending] = useState(false);
+  const [resendCooldown, setResendCooldown] = useState(0);
+  const [resendMessage, setResendMessage] = useState("");
   const [verified, setVerified] = useState(false);
   const navigate = useNavigate();
   const toast = useToast();
@@ -75,6 +79,12 @@ export default function Register() {
       active = false;
     };
   }, [referralCode, referralInsurer, type]);
+
+  useEffect(() => {
+    if (!resendCooldown) return undefined;
+    const timer = window.setTimeout(() => setResendCooldown((current) => Math.max(0, current - 1)), 1000);
+    return () => window.clearTimeout(timer);
+  }, [resendCooldown]);
 
   function update(field, value) {
     setForm((current) => ({ ...current, [field]: value }));
@@ -119,6 +129,35 @@ export default function Register() {
       toast.push(getErrorMessage(err), "error");
     } finally {
       setVerifying(false);
+    }
+  }
+
+  async function verifyWithOtp() {
+    if (!result?.user?.email || otp.length !== 6) return;
+    setVerifying(true);
+    try {
+      await api.post("/auth/verify-email/", { email: result.user.email, otp });
+      setVerified(true);
+      toast.push("Email verified. You can now sign in.", "success");
+    } catch (err) {
+      toast.push(getErrorMessage(err), "error");
+    } finally {
+      setVerifying(false);
+    }
+  }
+
+  async function resendOtp() {
+    if (!result?.user?.email || resendCooldown) return;
+    setResending(true);
+    try {
+      await api.post("/auth/verify-email/resend/", { email: result.user.email });
+      setResendCooldown(60);
+      setResendMessage("A new code has been sent. The previous code no longer works.");
+      setOtp("");
+    } catch (err) {
+      toast.push(getErrorMessage(err), "error");
+    } finally {
+      setResending(false);
     }
   }
 
@@ -289,7 +328,10 @@ export default function Register() {
           ) : (
             <>
               <Button variant="secondary" onClick={() => { setVerifyOpen(false); navigate("/login"); }}>I’ll verify later</Button>
-              <Button onClick={verifyEmail} loading={verifying} disabled={!result?.verification_token}>Verify email now</Button>
+              <Button onClick={verifyWithOtp} loading={verifying} disabled={otp.length !== 6}>Verify with code</Button>
+              {result?.verification_token && (
+                <Button variant="ghost" onClick={verifyEmail} loading={verifying}>Verify email now</Button>
+              )}
             </>
           )
         }
@@ -312,14 +354,28 @@ export default function Register() {
               {result?.referral_warning && <p className="mt-2 text-xs text-orange-700">{result.referral_warning}</p>}
             </div>
           </div>
-          {result?.verification_token ? (
+          <Input
+            label="Verification code"
+            value={otp}
+            onChange={(event) => setOtp(event.target.value.replace(/\D/g, "").slice(0, 6))}
+            placeholder="Enter 6-digit code"
+            inputMode="numeric"
+            maxLength={6}
+            className="font-mono tracking-[0.4em]"
+          />
+          <p className="text-xs text-ink-400">We emailed a 6-digit verification code to {result?.user?.email}. It expires in 10 minutes.</p>
+          <div className="flex flex-wrap items-center gap-3">
+            <Button variant="ghost" size="sm" onClick={resendOtp} loading={resending} disabled={resendCooldown > 0}>
+              {resendCooldown > 0 ? `Resend available in ${resendCooldown}s` : "Resend code"}
+            </Button>
+            {resendMessage && <p className="text-xs text-brand-700">{resendMessage}</p>}
+          </div>
+          {result?.verification_token && (
             <div className="rounded-xl border border-ink-200 bg-ink-50 p-3">
               <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-ink-400">Development verification token</p>
               <p className="mt-1 break-all font-mono text-[11px] text-ink-600">{result.verification_token}</p>
               <p className="mt-2 text-[10px] text-ink-400">Shown only while the backend is in DEBUG mode. A verification link has also been emailed to you.</p>
             </div>
-          ) : (
-            <p className="text-xs text-ink-400">Check your inbox for the verification link.</p>
           )}
         </div>
       </Modal>

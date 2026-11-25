@@ -1,3 +1,5 @@
+import re
+
 import pyotp
 from django.core import mail
 from django.test import TestCase, override_settings
@@ -55,6 +57,34 @@ class RegistrationTests(TestCase):
         self.assertEqual(resp.status_code, 200)
         user.refresh_from_db()
         self.assertTrue(user.email_verified)
+
+    def test_email_verification_with_otp(self):
+        user = make_user("verify.otp@example.com")
+        token = EmailVerificationToken.objects.create(
+            user=user, expires_at=timezone.now() + timezone.timedelta(days=1)
+        )
+        token.set_otp("482913")
+        resp = self.client.post(
+            "/api/v1/auth/verify-email/", {"email": user.email, "otp": "482913"}, content_type="application/json"
+        )
+        self.assertEqual(resp.status_code, 200)
+        user.refresh_from_db()
+        self.assertTrue(user.email_verified)
+
+    def test_wrong_otp_is_rejected_and_counted(self):
+        user = make_user("verify.wrong@example.com")
+        token = EmailVerificationToken.objects.create(
+            user=user, expires_at=timezone.now() + timezone.timedelta(days=1)
+        )
+        token.set_otp("482913")
+        resp = self.client.post(
+            "/api/v1/auth/verify-email/", {"email": user.email, "otp": "000000"}, content_type="application/json"
+        )
+        self.assertEqual(resp.status_code, 400)
+        token.refresh_from_db()
+        self.assertEqual(token.otp_attempts, 1)
+        user.refresh_from_db()
+        self.assertFalse(user.email_verified)
 
     def test_expired_verification_token_rejected(self):
         user = make_user("expired@example.com")
@@ -152,6 +182,10 @@ class AuthEmailTests(TestCase):
         self.assertEqual(resp.status_code, 201, resp.content)
         self.assertEqual(len(mail.outbox), 1)
         self.assertEqual(mail.outbox[0].to, ["verify.new@example.com"])
+        otp_match = re.search(r"verification code is: (\d{6})", mail.outbox[0].body)
+        self.assertIsNotNone(otp_match)
+        verification = EmailVerificationToken.objects.get(user__email="verify.new@example.com")
+        self.assertTrue(verification.check_otp(otp_match.group(1)))
         self.assertIn("http://frontend.test/verify-email?token=", mail.outbox[0].body)
         self.assertIn("support@example.test", mail.outbox[0].body)
 

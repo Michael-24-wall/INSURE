@@ -2,13 +2,19 @@ from django.db.models import Q
 from rest_framework import viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import PermissionDenied, ValidationError
+from rest_framework.generics import RetrieveUpdateAPIView
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
 from apps.common.models import is_platform_admin, user_org_ids
 
-from .models import Message, Notification
-from .serializers import MessageSerializer, NotificationSerializer
+from .models import Message, Notification, NotificationDelivery, NotificationPreference
+from .serializers import (
+    MessageSerializer,
+    NotificationDeliverySerializer,
+    NotificationPreferenceSerializer,
+    NotificationSerializer,
+)
 
 
 class NotificationViewSet(viewsets.ReadOnlyModelViewSet):
@@ -35,6 +41,28 @@ class NotificationViewSet(viewsets.ReadOnlyModelViewSet):
     def mark_all_read(self, request):
         updated = self.get_queryset().filter(is_read=False).update(is_read=True)
         return Response({"updated": updated})
+
+
+class NotificationPreferenceView(RetrieveUpdateAPIView):
+    serializer_class = NotificationPreferenceSerializer
+    permission_classes = [IsAuthenticated]
+
+    def get_object(self):
+        preference, _ = NotificationPreference.objects.get_or_create(user=self.request.user)
+        return preference
+
+
+class NotificationDeliveryViewSet(viewsets.ReadOnlyModelViewSet):
+    serializer_class = NotificationDeliverySerializer
+    permission_classes = [IsAuthenticated]
+    filterset_fields = ["channel", "status", "notification"]
+    ordering_fields = ["created_at"]
+
+    def get_queryset(self):
+        qs = NotificationDelivery.objects.select_related("notification")
+        if is_platform_admin(self.request.user):
+            return qs
+        return qs.filter(Q(notification__user=self.request.user) | Q(user=self.request.user))
 
 
 class MessageViewSet(viewsets.ModelViewSet):

@@ -15,12 +15,17 @@ from apps.common.models import is_platform_admin, user_org_ids
 from apps.common.utils import generate_reference
 from apps.notifications.services import notify
 
-from .models import ZONES, DamageRecord, Inspection
+from .models import ZONES, DamageRecord, Inspection, MultilineAssessment
 from .serializers import (
     CompleteInspectionSerializer,
+    CompleteMultilineAssessmentSerializer,
+    CreateMultilineAssessmentSerializer,
     DamageRecordSerializer,
     InspectionSerializer,
+    MultilineAssessmentSerializer,
     ScheduleInspectionSerializer,
+    ScheduleMultilineAssessmentSerializer,
+    StartMultilineAssessmentSerializer,
 )
 
 
@@ -276,3 +281,173 @@ class InspectionViewSet(viewsets.ModelViewSet):
         if inspection.policy_id and inspection.policy.insurer.organization_id in user_org_ids(user):
             return
         raise PermissionDenied("Not allowed to download this inspection.")
+
+
+class MultilineAssessmentViewSet(viewsets.ModelViewSet):
+    serializer_class = MultilineAssessmentSerializer
+    permission_classes = [IsAuthenticated]
+    filterset_fields = ["status", "category_code", "claim", "multiline_policy", "inspector"]
+    search_fields = ["assessment_number", "multiline_policy__policy_number", "claim__claim_number"]
+    ordering_fields = ["created_at", "scheduled_at", "status"]
+    parser_classes = [MultiPartParser, FormParser, JSONParser]
+    http_method_names = ["get", "post", "head", "options"]
+
+    def get_queryset(self):
+        qs = MultilineAssessment.objects.select_related(
+            "claim", "claim__customer", "claim__officer", "claim__multiline_policy",
+            "multiline_policy", "multiline_policy__customer", "multiline_policy__insurer",
+            "workflow", "organization", "inspector", "requested_by",
+        )
+        user = self.request.user
+        org_ids = user_org_ids(user)
+        if is_platform_admin(user):
+            return qs
+        if user.role == User.Role.CUSTOMER:
+            return qs.filter(Q(claim__customer=user) | Q(multiline_policy__customer=user)).distinct()
+        if user.role == User.Role.INSPECTOR:
+            return qs.filter(Q(inspector=user) | Q(organization_id__in=org_ids)).distinct()
+        if user.role == User.Role.CLAIMS_OFFICER:
+            return qs.filter(Q(claim__officer=user) | Q(organization_id__in=org_ids)).distinct()
+        return qs.filter(
+            Q(organization_id__in=org_ids)
+            | Q(multiline_policy__insurer__organization_id__in=org_ids)
+            | Q(claim__multiline_policy__insurer__organization_id__in=org_ids)
+            | Q(claim__policy__insurer__organization_id__in=org_ids)
+        ).distinct()
+
+    def get_serializer_class(self):
+        if self.action == "create":
+            return CreateMultilineAssessmentSerializer
+        return super().get_serializer_class()
+
+    def perform_create(self, serializer):
+        user = self.request.user
+        if user.role not in {
+            User.Role.CLAIMS_OFFICER, User.Role.PROVIDER_ADMIN, User.Role.PROVIDER_STAFF,
+            User.Role.ADMIN, User.Role.SUPER_ADMIN,
+        }:
+            raise PermissionDenied("Not allowed to request multiline assessments.")
+        assessment = serializer.save(
+            requested_by=user,
+            assessment_number=generate_reference("MLA", 10),
+            status=MultilineAssessment.Status.REQUESTED,
+        )
+        log_action(user, "multiline_assessment.requested", assessment)
+        notify(
+            user,
+            "Multiline assessment requested",
+            f"Assessment {assessment.assessment_number} was created.",
+            "inspection",
+            f"/inspections/multiline-assessments/{assessment.id}",
+        )
+
+    def _require_staff(self, assessment, user):
+        if is_platform_admin(user):
+            return
+        if user.role not in {User.Role.CLAIMS_OFFICER, User.Role.PROVIDER_ADMIN, User.Role.PROVIDER_STAFF}:
+            raise PermissionDenied("Only claims staff can manage multiline assessments.")
+        if assessment.insurer_organization_id not in user_org_ids(user):
+            raise PermissionDenied("Not allowed for this assessment.")
+
+    def _require_inspector(self, assessment, user):
+        if is_platform_admin(user):
+            return
+        if user.role != User.Role.INSPECTOR or assessment.inspector_id != user.id:
+            raise PermissionDenied("Only the assigned inspector can perform this action.")
+
+    @action(detail=True, methods=["post"], url_path="schedule")
+    def schedule(self, request, pk=None):
+        assessment = self.get_object()
+        self._require_staff(assessment, request.user)
+        if assessment.status not in {
+            MultilineAssessment.Status.REQUESTED, MultilineAssessment.Status.SCHEDULED
+        }:
+            raise ValidationError("Only requested or scheduled assessments can be rescheduled.")
+        serializer = ScheduleMultilineAssessmentSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        inspector = User.objects.filter(
+            pk=serializer.validated_data["inspector"], role=User.Role.INSPECTOR
+        ).first()
+        if not inspector:
+            raise ValidationError({"inspector": "Inspector not found."})
+        assessment.inspector = inspector
+        assessment.scheduled_at = serializer.validated_data["scheduled_at"]
+        assessment.location = serializer.validated_data["location"]
+        assessment.status = MultilineAssessment.Status.SCHEDULED
+        assessment.save(update_fields=["inspector", "scheduled_at", "location", "status"])
+        notify(inspector, "Multiline assessment assigned", f"{assessment.assessment_number} was assigned to you.", "inspection")
+        if assessment.customer:
+            notify(assessment.customer, "Assessment scheduled", "A multiline loss assessment has been scheduled.", "claim")
+        log_action(request.user, "multiline_assessment.scheduled", assessment, changes={"inspector": str(inspector.id)})
+        return Response(MultilineAssessmentSerializer(assessment, context=self.get_serializer_context()).data)
+
+    @action(detail=True, methods=["post"])
+    def start(self, request, pk=None):
+        assessment = self.get_object()
+        self._require_inspector(assessment, request.user)
+        if assessment.status != MultilineAssessment.Status.SCHEDULED:
+            raise ValidationError("Only scheduled assessments can be started.")
+        serializer = StartMultilineAssessmentSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        assessment.status = MultilineAssessment.Status.IN_PROGRESS
+        if serializer.validated_data.get("notes"):
+            assessment.notes = serializer.validated_data["notes"]
+        assessment.save(update_fields=["status", "notes"])
+        log_action(request.user, "multiline_assessment.started", assessment)
+        return Response(MultilineAssessmentSerializer(assessment, context=self.get_serializer_context()).data)
+
+    @action(detail=True, methods=["post"])
+    def complete(self, request, pk=None):
+        assessment = self.get_object()
+        self._require_inspector(assessment, request.user)
+        if assessment.status not in {
+            MultilineAssessment.Status.SCHEDULED, MultilineAssessment.Status.IN_PROGRESS
+        }:
+            raise ValidationError("Only active assessments can be completed.")
+        serializer = CompleteMultilineAssessmentSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        assessment.report_summary = serializer.validated_data["report_summary"]
+        assessment.findings = serializer.validated_data.get("findings", {})
+        assessment.recommendation = serializer.validated_data["recommendation"]
+        if serializer.validated_data.get("report_file"):
+            assessment.report_file = serializer.validated_data["report_file"]
+        assessment.status = MultilineAssessment.Status.COMPLETED
+        assessment.completed_at = timezone.now()
+        assessment.save(
+            update_fields=["report_summary", "findings", "recommendation", "report_file", "status", "completed_at"]
+        )
+        if assessment.customer:
+            notify(assessment.customer, "Assessment completed", f"{assessment.assessment_number} is complete.", "claim")
+        log_action(request.user, "multiline_assessment.completed", assessment)
+        return Response(MultilineAssessmentSerializer(assessment, context=self.get_serializer_context()).data)
+
+    @action(detail=True, methods=["post"])
+    def cancel(self, request, pk=None):
+        assessment = self.get_object()
+        if not is_platform_admin(request.user) and assessment.requested_by_id != request.user.id:
+            self._require_staff(assessment, request.user)
+        if assessment.status == MultilineAssessment.Status.COMPLETED:
+            raise ValidationError("Completed assessments cannot be cancelled.")
+        assessment.status = MultilineAssessment.Status.CANCELLED
+        assessment.save(update_fields=["status"])
+        log_action(request.user, "multiline_assessment.cancelled", assessment)
+        return Response(MultilineAssessmentSerializer(assessment, context=self.get_serializer_context()).data)
+
+    @action(detail=True, methods=["get"], url_path="report/download", url_name="report-download")
+    def report_download(self, request, pk=None):
+        assessment = self.get_object()
+        if not is_platform_admin(request.user):
+            if request.user.role == User.Role.CUSTOMER:
+                customer = assessment.customer
+                if not customer or customer.id != request.user.id:
+                    raise PermissionDenied("Not allowed to download this assessment.")
+            elif request.user.role == User.Role.INSPECTOR:
+                if assessment.inspector_id != request.user.id:
+                    raise PermissionDenied("Not allowed to download this assessment.")
+            elif assessment.insurer_organization_id not in user_org_ids(request.user):
+                raise PermissionDenied("Not allowed to download this assessment.")
+        response = protected_file_response(assessment.report_file)
+        if response is None:
+            return Response({"detail": "Report file is unavailable."}, status=404)
+        log_action(request.user, "multiline_assessment.report_downloaded", assessment)
+        return response

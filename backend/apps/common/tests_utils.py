@@ -45,7 +45,8 @@ def make_insurer(org=None, name="Test Insurer"):
 
 
 def add_member(user, org, role=Membership.Role.STAFF):
-    return Membership.objects.create(user=user, organization=org, role=role)
+    membership, _ = Membership.objects.get_or_create(user=user, organization=org, defaults={"role": role})
+    return membership
 
 
 def make_product(insurer, code="TEST-COMP", category=Product.Category.COMPREHENSIVE, rate="5.0000"):
@@ -125,6 +126,94 @@ def create_policy(customer, insurer=None, product=None, vehicle=None, start=None
     )
     policy = issue_policy(app, issued_by or customer, start, end, "TEST-REF", generate_document=False)
     return policy
+
+
+def create_multiline_policy(customer, insurer, provider=None, category_code="motor", sum_insured="500000.00", code=None):
+    from apps.application_workflows.models import ApplicationWorkflow, WorkflowStatus
+    from apps.dynamic_quotation.models import DynamicApplication, DynamicQuotation, QuestionnaireSchema
+    from apps.policy_issuance.models import MultilinePolicy
+    from apps.product_catalog.models import CategoryProfile, InsuranceProduct, ProductVersion
+
+    profile = CategoryProfile.objects.get(stable_code=category_code)
+    code = code or f"MLP-{insurer.id.hex[:8]}-{InsuranceProduct.objects.filter(insurer=insurer).count() + 1}"
+    product = InsuranceProduct.objects.create(
+        insurer=insurer,
+        category_profile=profile,
+        name=f"Multiline Product {code}",
+        code=code,
+        description="Multiline claim test product",
+        status=InsuranceProduct.Status.PUBLISHED,
+        is_active=True,
+        created_by=provider,
+    )
+    version = ProductVersion.objects.create(
+        product=product,
+        version_number=1,
+        status="approved",
+        snapshot={"name": product.name, "code": product.code},
+        actor=provider,
+    )
+    schema = QuestionnaireSchema.objects.create(
+        insurer=insurer,
+        product=product,
+        category_profile=profile,
+        version=1,
+        status="approved",
+        definition={
+            "title": "Multiline test questionnaire",
+            "version": 1,
+            "groups": [
+                {
+                    "key": "basics",
+                    "label": "Basics",
+                    "questions": [{"key": "full_name", "label": "Full name", "type": "text", "required": True}],
+                }
+            ],
+        },
+        created_by=provider,
+    )
+    quotation = DynamicQuotation.objects.create(
+        customer=customer,
+        category_profile=profile,
+        insurer=insurer,
+        product=product,
+        product_version=version,
+        questionnaire_schema=schema,
+        status=DynamicQuotation.Status.QUOTED,
+        currency="KES",
+        answers={"full_name": customer.full_name or customer.email},
+        submitted_at=timezone.now(),
+    )
+    application = DynamicApplication.objects.create(
+        quotation=quotation,
+        customer=customer,
+        insurer=insurer,
+        product=product,
+        product_version=version,
+        status=DynamicApplication.Status.APPROVED,
+        submitted_at=timezone.now(),
+    )
+    workflow = application.workflow
+    workflow.status = WorkflowStatus.POLICY_ISSUED
+    workflow.policy_issuance_verified = True
+    workflow.save(update_fields=["status", "policy_issuance_verified"])
+    return MultilinePolicy.objects.create(
+        workflow=workflow,
+        application=application,
+        customer=customer,
+        insurer=insurer,
+        product=product,
+        product_version=version,
+        category_profile=profile,
+        category_code=profile.stable_code,
+        start_date=timezone.now().date() - timedelta(days=10),
+        end_date=timezone.now().date() + timedelta(days=355),
+        premium=Decimal("1000.00"),
+        currency="KES",
+        sum_insured=Decimal(sum_insured),
+        issued_at=timezone.now(),
+        issued_by=provider,
+    )
 
 
 def create_submitted_application(customer, insurer=None, product=None, vehicle=None):

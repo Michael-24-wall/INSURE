@@ -4,6 +4,12 @@ from django.conf import settings
 from django.db import models
 
 from apps.common.models import TimeStampedModel
+from apps.common.utils import generate_reference
+
+
+def default_assessment_reference():
+    return generate_reference("MLA", 10)
+
 
 ZONES = [
     {"key": "front_bumper", "label": "Front Bumper", "side": "front"},
@@ -108,3 +114,101 @@ class DamageRecord(TimeStampedModel):
 
     def __str__(self):
         return f"{self.inspection.inspection_number} - {self.zone}"
+
+
+class MultilineAssessment(TimeStampedModel):
+    class Status(models.TextChoices):
+        REQUESTED = "requested", "Requested"
+        SCHEDULED = "scheduled", "Scheduled"
+        IN_PROGRESS = "in_progress", "In Progress"
+        COMPLETED = "completed", "Completed"
+        CANCELLED = "cancelled", "Cancelled"
+
+    class Recommendation(models.TextChoices):
+        APPROVE = "approve", "Approve"
+        REVIEW = "review", "Further Review"
+        DECLINE = "decline", "Decline"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    assessment_number = models.CharField(
+        max_length=30, unique=True, db_index=True, default=default_assessment_reference
+    )
+    claim = models.ForeignKey(
+        "claims.Claim", null=True, blank=True, on_delete=models.PROTECT, related_name="multiline_assessments"
+    )
+    multiline_policy = models.ForeignKey(
+        "policy_issuance.MultilinePolicy",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="multiline_assessments",
+    )
+    workflow = models.ForeignKey(
+        "application_workflows.ApplicationWorkflow",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="multiline_assessments",
+    )
+    category_code = models.SlugField(max_length=60, db_index=True, default="motor")
+    organization = models.ForeignKey(
+        "organizations.Organization", null=True, blank=True, on_delete=models.SET_NULL, related_name="multiline_assessments"
+    )
+    inspector = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="multiline_assessments"
+    )
+    requested_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="requested_multiline_assessments"
+    )
+    status = models.CharField(max_length=20, choices=Status.choices, default=Status.REQUESTED, db_index=True)
+    scheduled_at = models.DateTimeField(null=True, blank=True)
+    completed_at = models.DateTimeField(null=True, blank=True)
+    location = models.CharField(max_length=255, blank=True)
+    notes = models.TextField(blank=True)
+    findings = models.JSONField(default=dict, blank=True)
+    report_summary = models.TextField(blank=True)
+    report_file = models.FileField(upload_to="inspections/multiline-reports/", null=True, blank=True)
+    recommendation = models.CharField(max_length=20, choices=Recommendation.choices, blank=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        indexes = [
+            models.Index(fields=["status", "category_code"], name="mla_status_category_idx"),
+            models.Index(fields=["inspector", "status"], name="mla_inspector_status_idx"),
+        ]
+
+    def __str__(self):
+        return self.assessment_number
+
+    @property
+    def subject(self):
+        return self.multiline_policy if self.multiline_policy_id else (self.claim.subject if self.claim_id else None)
+
+    @property
+    def insurer(self):
+        subject = self.subject
+        if self.claim_id:
+            return self.claim.insurer
+        return subject.insurer if subject else None
+
+    @property
+    def customer(self):
+        if self.claim_id:
+            return self.claim.customer
+        return self.multiline_policy.customer if self.multiline_policy_id else None
+
+    @property
+    def insurer_organization_id(self):
+        return self.insurer.organization_id if self.insurer else None
+
+    @property
+    def subject_summary(self):
+        subject = self.subject
+        if not subject:
+            return {}
+        return {
+            "policy_number": subject.policy_number,
+            "reference": subject.reference,
+            "category_code": self.category_code,
+            "label": f"{subject.policy_number} — {self.category_code}",
+        }

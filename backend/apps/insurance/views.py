@@ -1367,6 +1367,8 @@ class PolicyViewSet(viewsets.ReadOnlyModelViewSet):
         policy = self.get_object()
         if policy.customer_id != request.user.id and not is_platform_admin(request.user):
             raise PermissionDenied("Only the policyholder can request renewal.")
+        if policy.status not in {Policy.Status.ACTIVE, Policy.Status.EXPIRED}:
+            raise ValidationError("This policy status does not allow renewal.")
         req = QuotationRequest.objects.create(
             request_number=generate_reference("QR", 10),
             customer=policy.customer,

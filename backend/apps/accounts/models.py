@@ -1,5 +1,6 @@
 import uuid
 
+from django.contrib.auth.hashers import check_password, make_password
 from django.contrib.auth.models import AbstractUser, BaseUserManager
 from django.db import models
 from django.utils import timezone
@@ -134,13 +135,52 @@ class InspectorProfile(TimeStampedModel):
 
 
 class EmailVerificationToken(TimeStampedModel):
+    OTP_LIFETIME = timezone.timedelta(minutes=10)
+    MAX_OTP_ATTEMPTS = 5
+
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="verification_tokens")
     token = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
     expires_at = models.DateTimeField()
     used_at = models.DateTimeField(null=True, blank=True)
+    otp_hash = models.CharField(max_length=255, null=True, blank=True)
+    otp_attempts = models.PositiveSmallIntegerField(default=0)
+    otp_sent_at = models.DateTimeField(null=True, blank=True)
+    otp_expires_at = models.DateTimeField(null=True, blank=True)
 
     def is_valid(self):
         return self.used_at is None and self.expires_at > timezone.now()
+
+    def is_otp_valid(self):
+        return bool(self.otp_hash and self.otp_expires_at and self.otp_expires_at > timezone.now())
+
+    def set_otp(self, raw_otp):
+        now = timezone.now()
+        self.otp_hash = make_password(raw_otp)
+        self.otp_sent_at = now
+        self.otp_expires_at = now + self.OTP_LIFETIME
+        self.save(update_fields=["otp_hash", "otp_sent_at", "otp_expires_at"])
+
+    def invalidate_otp(self):
+        self.otp_hash = None
+        self.otp_expires_at = None
+        self.save(update_fields=["otp_hash", "otp_expires_at"])
+
+    def consume_for_verification(self):
+        now = timezone.now()
+        updated = EmailVerificationToken.objects.filter(pk=self.pk, used_at__isnull=True).update(
+            used_at=now, otp_hash=None, otp_expires_at=None
+        )
+        if not updated:
+            return False
+        self.used_at = now
+        self.otp_hash = None
+        self.otp_expires_at = None
+        return True
+
+    def check_otp(self, raw_otp):
+        if not self.is_otp_valid():
+            return False
+        return check_password(raw_otp, self.otp_hash)
 
 
 class PasswordResetToken(TimeStampedModel):

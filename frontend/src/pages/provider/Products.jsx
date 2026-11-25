@@ -6,6 +6,7 @@ import { useAuth } from "../../context/AuthContext";
 import { useToast } from "../../context/ToastContext";
 import { PRODUCT_CATEGORIES } from "../../lib/constants";
 import { formatCurrency, titleize } from "../../lib/format";
+import { catalogCategoryCode } from "../../lib/insurance";
 import { Alert, Badge, Button, Input, Modal, PageLoader, PageHeader, Select, Textarea } from "../../components/ui";
 
 const emptyProduct = {
@@ -57,9 +58,14 @@ export default function Products() {
     queryKey: ["insurance-categories", "provider-products"],
     queryFn: async () => (await api.get("/insurance-categories/?page_size=50")).data,
   });
+  const catalogCategories = useQuery({
+    queryKey: ["public-catalog-categories"],
+    queryFn: async () => (await api.get("/catalog/public/categories/?page_size=100")).data,
+  });
 
   const ownInsurer = useMemo(() => listData(insurers.data).find((insurer) => String(insurer.organization) === String(orgId)) || null, [insurers.data, orgId]);
   const lineRows = useMemo(() => listData(categories.data), [categories.data]);
+  const catalogRows = useMemo(() => listData(catalogCategories.data), [catalogCategories.data]);
   const defaultLine = useMemo(() => lineRows.find((line) => line.slug === "motor") || lineRows[0], [lineRows]);
   const rows = listData(products.data).filter((product) => {
     if (!search) return true;
@@ -202,7 +208,7 @@ export default function Products() {
       <PageHeader
         eyebrow="Underwriting catalogue"
         title="Insurance products"
-        description="Define products across the insurance lines your organisation is authorised to offer. Non-motor products require quotation rather than calculated pricing."
+        description="Define products across the insurance lines your organisation is authorised to offer. Insurer-configured dynamic quotations are published separately."
         actions={<Button icon={Plus} onClick={openCreate}>New product</Button>}
       />
 
@@ -269,10 +275,10 @@ export default function Products() {
             <Input label="Product code" required value={form.code} onChange={(event) => setForm((current) => ({ ...current, code: event.target.value }))} placeholder="e.g. COMP-01" />
           </div>
           <div className="grid gap-4 sm:grid-cols-2">
-            <Select label="Insurance line" required value={form.line} onChange={(event) => { const line = lineRows.find((item) => String(item.id) === event.target.value); setForm((current) => ({ ...current, line: event.target.value, pricing_mode: line?.slug === "motor" ? current.pricing_mode : "request_quote" })); }} options={lineRows.map((line) => ({ value: line.id, label: `${line.name}${line.is_live ? " · live" : " · expanding"}` }))} placeholder="Choose an insurance line" />
+            <Select label="Insurance line" required value={form.line} onChange={(event) => { const line = lineRows.find((item) => String(item.id) === event.target.value); setForm((current) => ({ ...current, line: event.target.value, pricing_mode: line?.slug === "motor" ? current.pricing_mode : "request_quote" })); }} options={lineRows.map((line) => { const profile = catalogRows.find((entry) => entry.stable_code === catalogCategoryCode(line.slug) || entry.category_slug === line.slug || entry.stable_code === line.slug); return { value: line.id, label: `${line.name}${!profile || profile.publication_available ? " · available" : " · awaiting configuration"}` }; })} placeholder="Choose an insurance line" />
             <Select label="Pricing" value={form.pricing_mode} onChange={(event) => setForm((current) => ({ ...current, pricing_mode: event.target.value }))} options={[{ value: "calculated", label: "Calculated premium" }, { value: "request_quote", label: "Quotation required" }]} disabled={!isMotorLine} />
           </div>
-          {isMotorLine ? <Select label="Motor cover type" required value={form.category} onChange={(event) => setForm((current) => ({ ...current, category: event.target.value }))} options={PRODUCT_CATEGORIES.map((category) => ({ value: category.value || category, label: category.label || titleize(category.value || category) }))} /> : <Alert tone="info">{formLine?.name || "This line"} products are listed for discovery and must use “Quotation required”. Online pricing and purchase are not available for this line yet.</Alert>}
+          {isMotorLine ? <Select label="Motor cover type" required value={form.category} onChange={(event) => setForm((current) => ({ ...current, category: event.target.value }))} options={PRODUCT_CATEGORIES.map((category) => ({ value: category.value || category, label: category.label || titleize(category.value || category) }))} /> : <Alert tone="info">{formLine?.name || "This line"} legacy products must use “Quotation required”. Publish an insurer-configured dynamic quotation to offer questions and pricing for this line.</Alert>}
           <Textarea label="Description" value={form.description} onChange={(event) => setForm((current) => ({ ...current, description: event.target.value }))} />
           <div className="grid gap-4 sm:grid-cols-3">
             <Input label={isMotorLine ? "Base rate (%)" : "Reference rate (%)"} type="number" step="0.0001" required value={form.base_premium_rate} onChange={(event) => setForm((current) => ({ ...current, base_premium_rate: event.target.value }))} />

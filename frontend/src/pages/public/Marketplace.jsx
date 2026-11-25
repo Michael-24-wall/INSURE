@@ -3,12 +3,13 @@ import { useQuery } from "@tanstack/react-query";
 import { Link, useSearchParams } from "react-router-dom";
 import { ArrowRight, BadgeCheck, Building2, CheckCircle2, Search, ShieldCheck, Store, Tag } from "lucide-react";
 import api, { listData } from "../../api/client";
-import { formatCurrency, titleize } from "../../lib/format";
-import { categoryMeta } from "../../lib/insurance";
+import { formatCurrency } from "../../lib/format";
+import { catalogCategoryCode, categoryMeta, categoryStatusMeta } from "../../lib/insurance";
 import { Alert, Badge, Button, PageLoader, SectionTitle } from "../../components/ui";
 
 export function PublicProductCard({ product }) {
   const meta = categoryMeta(product.line_slug);
+  const status = categoryStatusMeta(product.line_status);
   const Icon = meta.icon;
   return (
     <Link to={`/marketplace/product/${product.id}`} className="surface flex h-full flex-col p-5 transition hover:-translate-y-0.5 hover:shadow-soft">
@@ -16,7 +17,7 @@ export function PublicProductCard({ product }) {
         <span className={`grid h-10 w-10 place-items-center rounded-xl ${meta.tone}`}><Icon className="h-5 w-5" /></span>
         <div className="flex flex-wrap justify-end gap-1.5">
           {product.is_featured && <Badge tone="purple">Featured</Badge>}
-          <Badge tone={product.line_status === "live" ? "green" : "amber"}>{product.line_status === "live" ? "Live" : "Expanding"}</Badge>
+          <Badge tone={status.tone}>{status.label}</Badge>
         </div>
       </div>
       <p className="mt-4 font-display text-base font-bold text-ink-950">{product.name}</p>
@@ -42,6 +43,10 @@ export default function PublicMarketplace() {
     queryKey: ["public-marketplace-summary"],
     queryFn: async () => (await api.get("/public/marketplace/summary/")).data,
   });
+  const catalog = useQuery({
+    queryKey: ["public-catalog-categories"],
+    queryFn: async () => (await api.get("/catalog/public/categories/?page_size=100")).data,
+  });
   const results = useQuery({
     queryKey: ["public-products", term],
     queryFn: async () => (await api.get(`/public/products/?page_size=24${term ? `&search=${encodeURIComponent(term)}` : ""}`)).data,
@@ -53,6 +58,8 @@ export default function PublicMarketplace() {
   const insurers = summary.data?.insurers || [];
   const deals = summary.data?.deals || [];
   const stats = summary.data?.stats;
+  const catalogRows = listData(catalog.data);
+  const publishableLines = catalogRows.filter((entry) => entry.active !== false && entry.publication_available !== false).length;
   const searchRows = useMemo(() => listData(results.data), [results.data]);
 
   function submit(event) {
@@ -80,7 +87,7 @@ export default function PublicMarketplace() {
             Find the right cover from insurers you can verify.
           </h1>
           <p className="mt-5 max-w-2xl text-base leading-relaxed text-white/60">
-            Explore live motor products and discover the insurance lines being onboarded. Every published product comes from a verified provider and has passed platform review.
+            Explore published products and insurer-configured cover across all ten lines. Availability depends on insurers publishing definitions and platform review.
           </p>
           <form onSubmit={submit} className="mt-8 flex max-w-2xl flex-col gap-2 sm:flex-row">
             <div className="relative flex-1">
@@ -92,7 +99,7 @@ export default function PublicMarketplace() {
           <div className="mt-7 flex flex-wrap gap-x-6 gap-y-2 text-xs text-white/55">
             <span className="flex items-center gap-1.5"><CheckCircle2 className="h-4 w-4 text-lime-300" /> {stats?.published_products || 0} published products</span>
             <span className="flex items-center gap-1.5"><BadgeCheck className="h-4 w-4 text-lime-300" /> {stats?.verified_insurers || 0} verified insurers</span>
-            <span className="flex items-center gap-1.5"><Store className="h-4 w-4 text-lime-300" /> {stats?.live_categories || 0} live insurance lines</span>
+            <span className="flex items-center gap-1.5"><Store className="h-4 w-4 text-lime-300" /> {catalogRows.length ? publishableLines : (stats?.categories || 0)} insurance lines mapped</span>
           </div>
         </div>
       </section>
@@ -107,16 +114,18 @@ export default function PublicMarketplace() {
       ) : null}
 
       <section className="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:px-8">
-        <SectionTitle title="Browse by insurance line" description="Live lines support real product discovery. Expanding lines accept interest while provider onboarding and workflows are completed." />
+        <SectionTitle title="Browse by insurance line" description="All ten lines accept insurer-configured products. Availability depends on insurers publishing and platform review." />
         <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
           {categories.map((category) => {
             const meta = categoryMeta(category.slug);
             const Icon = meta.icon;
+            const profile = catalogRows.find((entry) => entry.stable_code === catalogCategoryCode(category.slug) || entry.stable_code === category.slug || entry.category_slug === category.slug);
+            const publishable = profile ? profile.publication_available : true;
             return (
-              <Link key={category.id} to={`/marketplace/${category.slug}`} className={`group rounded-3xl border p-5 transition hover:-translate-y-0.5 hover:shadow-soft ${category.is_live ? "border-brand-200 bg-brand-50/60" : "border-ink-100 bg-white"}`}>
+              <Link key={category.id} to={`/marketplace/${category.slug}`} className={`group rounded-3xl border p-5 transition hover:-translate-y-0.5 hover:shadow-soft ${publishable ? "border-brand-200 bg-brand-50/60" : "border-ink-100 bg-white"}`}>
                 <div className="flex items-start justify-between gap-2">
                   <span className={`grid h-10 w-10 place-items-center rounded-2xl ${meta.tone}`}><Icon className="h-5 w-5" /></span>
-                  <Badge tone={category.is_live ? "green" : category.status === "coming_soon" ? "gray" : "amber"}>{category.is_live ? "Live" : titleize(category.status)}</Badge>
+                  <Badge tone={publishable ? "blue" : "amber"}>{publishable ? "Available" : "Awaiting configuration"}</Badge>
                 </div>
                 <h3 className="mt-5 font-display text-base font-bold text-ink-950">{category.name}</h3>
                 <p className="mt-2 line-clamp-3 text-xs leading-relaxed text-ink-500">{category.tagline || category.description}</p>
@@ -150,7 +159,7 @@ export default function PublicMarketplace() {
       )}
 
       <section className="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:px-8">
-        <SectionTitle title="Featured cover" description="Published products from verified providers. Motor products can be quoted online today." action={<Link to="/marketplace/insurers" className="text-sm font-bold text-brand-700 hover:underline">View all insurers</Link>} />
+        <SectionTitle title="Featured cover" description="Published products from verified providers across the ten insurance lines." action={<Link to="/marketplace/insurers" className="text-sm font-bold text-brand-700 hover:underline">View all insurers</Link>} />
         {featured.length ? (
           <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{featured.map((product) => <PublicProductCard key={product.id} product={product} />)}</div>
         ) : (
@@ -162,15 +171,26 @@ export default function PublicMarketplace() {
         )}
       </section>
 
+      <section className="border-t border-ink-100 bg-white">
+        <div className="mx-auto max-w-7xl px-4 py-14 sm:px-6 lg:px-8">
+          <SectionTitle title="Learn from broker publishers" description="Educational content and announcements from broker publishers. Information is public and never a binding quote." action={<Link to="/marketplace/brokers" className="text-sm font-bold text-brand-700 hover:underline">Broker directory</Link>} />
+          <div className="mt-8 grid gap-4 sm:grid-cols-3">
+            <Link to="/marketplace/brokers" className="rounded-3xl border border-ink-100 bg-ink-50/50 p-5 transition hover:border-brand-200 hover:bg-white"><p className="text-sm font-bold text-ink-900">Broker directory</p><p className="mt-2 text-xs leading-relaxed text-ink-500">Find broker publishers and view their public content profiles.</p></Link>
+            <Link to="/marketplace/learn" className="rounded-3xl border border-ink-100 bg-ink-50/50 p-5 transition hover:border-brand-200 hover:bg-white"><p className="text-sm font-bold text-ink-900">Educational content</p><p className="mt-2 text-xs leading-relaxed text-ink-500">Read guides and educational posts published by brokers.</p></Link>
+            <Link to="/marketplace/announcements" className="rounded-3xl border border-ink-100 bg-ink-50/50 p-5 transition hover:border-brand-200 hover:bg-white"><p className="text-sm font-bold text-ink-900">Announcements</p><p className="mt-2 text-xs leading-relaxed text-ink-500">See public announcements and updates from broker publishers.</p></Link>
+          </div>
+        </div>
+      </section>
+
       {insurers.length > 0 && (
-        <section className="border-t border-ink-100 bg-white">
+        <section className="border-t border-ink-100 bg-sand-50">
           <div className="mx-auto max-w-7xl px-4 py-14 sm:px-6 lg:px-8">
             <SectionTitle title="Verified insurers" description="Organisations with verified regulatory evidence, active licences and approved insurance classes." />
             <div className="mt-8 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
               {insurers.map((insurer) => (
-                <Link key={insurer.id} to={`/marketplace/insurer/${insurer.slug}`} className="rounded-2xl border border-ink-100 bg-ink-50/50 p-4 transition hover:border-brand-200 hover:bg-white">
+                <Link key={insurer.id} to={`/marketplace/insurer/${insurer.slug}`} className="rounded-2xl border border-ink-100 bg-white p-4 transition hover:border-brand-200">
                   <div className="flex items-center gap-3">
-                    <span className="grid h-10 w-10 place-items-center rounded-xl bg-white text-brand-700 shadow-sm"><Building2 className="h-5 w-5" /></span>
+                    <span className="grid h-10 w-10 place-items-center rounded-xl bg-ink-50 text-brand-700 shadow-sm"><Building2 className="h-5 w-5" /></span>
                     <div className="min-w-0"><p className="truncate text-sm font-bold text-ink-900">{insurer.display_name}</p><p className="text-[11px] text-ink-400">{insurer.product_count} products</p></div>
                   </div>
                 </Link>

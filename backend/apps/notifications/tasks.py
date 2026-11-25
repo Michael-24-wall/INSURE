@@ -1,7 +1,12 @@
 """Celery tasks for out-of-band notification delivery."""
+import logging
+import secrets
+
 from celery import shared_task
 from django.conf import settings
 from django.core.mail import send_mail
+
+logger = logging.getLogger(__name__)
 
 
 def _support_footer():
@@ -26,22 +31,33 @@ def send_notification_email(user_id, title, message, link=""):
 
 @shared_task
 def send_verification_email(user_id, token):
-    from apps.accounts.models import User
+    from apps.accounts.models import EmailVerificationToken, User
 
     user = User.objects.filter(pk=user_id).first()
     if not user or not user.email:
         return
+    verification = EmailVerificationToken.objects.filter(user=user, token=token, used_at__isnull=True).first()
+    if not verification or verification.otp_attempts >= verification.MAX_OTP_ATTEMPTS:
+        return
+    raw_otp = f"{secrets.randbelow(900000) + 100000}"
     url = f"{settings.FRONTEND_URL}/verify-email?token={token}"
-    send_mail(
-        "Verify your AutoInsure Connect account",
-        (
-            "Welcome to AutoInsure Connect. Verify your email address to activate your account:\n\n"
-            f"{url}\n\nThis link expires in 3 days."
-            f"{_support_footer()}"
-        ),
-        settings.DEFAULT_FROM_EMAIL,
-        [user.email],
-    )
+    try:
+        send_mail(
+            "Your AutoInsure Connect verification code",
+            (
+                "Welcome to AutoInsure Connect. Verify your email address to activate your account.\n\n"
+                f"Your 6-digit verification code is: {raw_otp}\n\n"
+                f"Enter the code on the verification screen within 10 minutes.\n\n"
+                f"You can also use this verification link, which expires in 3 days:\n{url}"
+                f"{_support_footer()}"
+            ),
+            settings.DEFAULT_FROM_EMAIL,
+            [user.email],
+        )
+    except Exception:
+        logger.exception("Failed to send verification email for user %s", user_id)
+        return
+    verification.set_otp(raw_otp)
 
 
 @shared_task

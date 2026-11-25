@@ -1,9 +1,34 @@
 import { useQuery } from "@tanstack/react-query";
-import { ArrowLeft, CheckCircle2, FileText, ShieldCheck } from "lucide-react";
+import { ArrowLeft, ArrowRight, CheckCircle2, ClipboardList, FileText, LockKeyhole, ShieldCheck } from "lucide-react";
 import { Link, useParams } from "react-router-dom";
 import api from "../../api/client";
+import { CATEGORY_AVAILABILITY_LABEL } from "../../lib/constants";
+import {
+  catalogCategoryHref,
+  formatWorkflowLabel,
+  hasLifecycleWorkflow,
+  lifecycleWorkflow,
+  quotationCategoryHref,
+} from "../../lib/insurance";
 import { Alert, Badge, Button, PageLoader } from "../../components/ui";
 import { CatalogIcon } from "../../components/CatalogIcon";
+
+function WorkflowPanel({ workflow }) {
+  if (!hasLifecycleWorkflow(workflow)) return null;
+  return (
+    <section className="surface p-6" aria-label="Category workflow information">
+      <div className="flex items-center gap-2"><ClipboardList className="h-4 w-4 text-brand-700" /><h2 className="font-display text-base font-bold text-ink-950">How this line works</h2></div>
+      <dl className="mt-4 grid gap-4 text-xs text-ink-600 sm:grid-cols-2">
+        {workflow.renewalModes.length > 0 && <div><dt className="font-bold text-ink-800">Renewal mode</dt><dd className="mt-1">{workflow.renewalModes.map(formatWorkflowLabel).join(", ")}</dd></div>}
+        {workflow.claimTypes.length > 0 && <div><dt className="font-bold text-ink-800">Claim types</dt><dd className="mt-1">{workflow.claimTypes.map(formatWorkflowLabel).join(", ")}</dd></div>}
+        {workflow.requiredDocuments.length > 0 && <div><dt className="font-bold text-ink-800">Required documents</dt><dd className="mt-1">{workflow.requiredDocuments.map(formatWorkflowLabel).join(", ")}</dd></div>}
+        <div><dt className="font-bold text-ink-800">Sensitive data</dt><dd className="mt-1">{workflow.sensitiveData ? "Explicit consent and restricted handling apply" : "Not indicated for this line"}</dd></div>
+        {workflow.underwritingFocus && <div className="sm:col-span-2"><dt className="font-bold text-ink-800">Underwriting focus</dt><dd className="mt-1">{workflow.underwritingFocus}</dd></div>}
+      </dl>
+      {workflow.sensitiveData && <p className="mt-4 flex items-start gap-2 rounded-xl bg-violet-50 p-3 text-xs leading-relaxed text-violet-800"><LockKeyhole className="mt-0.5 h-4 w-4 shrink-0" /> Sensitive information is only submitted with the explicit consent captured in the insurer questionnaire.</p>}
+    </section>
+  );
+}
 
 export default function CatalogProductDetail() {
   const { id } = useParams();
@@ -16,9 +41,12 @@ export default function CatalogProductDetail() {
   if (product.isError || !product.data) return <div className="mx-auto max-w-4xl px-4 py-16"><Alert title="Product not found">This product definition is not publicly published.</Alert></div>;
 
   const item = product.data;
+  const code = item.category?.stable_code;
+  const workflow = lifecycleWorkflow(item.category || item);
+  const categoryName = item.category?.display_name || "this category";
   return (
     <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8">
-      <Link to="/marketplace/catalog" className="inline-flex items-center gap-1 text-xs font-semibold text-brand-700"><ArrowLeft className="h-3.5 w-3.5" /> Back to catalogue</Link>
+      <Link to={code ? catalogCategoryHref(code) : "/marketplace/catalog"} className="inline-flex items-center gap-1 text-xs font-semibold text-brand-700"><ArrowLeft className="h-3.5 w-3.5" /> Back to {code ? categoryName : "catalogue"}</Link>
       <div className="mt-6 grid gap-6 lg:grid-cols-[1fr_320px]">
         <div>
           <div className="surface p-7">
@@ -48,14 +76,18 @@ export default function CatalogProductDetail() {
               <section className="surface p-6"><h2 className="font-display text-lg font-bold text-ink-950">Exclusions</h2><ul className="mt-4 space-y-2">{(item.exclusions || []).length ? item.exclusions.map((exclusion, index) => <li key={exclusion.id || index} className="rounded-xl bg-red-50 p-3 text-xs text-red-800"><span className="font-bold">{exclusion.title}.</span> {exclusion.description}</li>) : <li className="text-xs text-ink-400">No exclusions published.</li>}</ul></section>
               <section className="surface p-6"><h2 className="font-display text-lg font-bold text-ink-950">Required documents</h2><ul className="mt-4 space-y-2">{(item.required_documents || []).length ? item.required_documents.map((document, index) => <li key={document.id || index} className="flex items-center gap-2 rounded-xl bg-ink-50 p-3 text-xs text-ink-700"><FileText className="h-3.5 w-3.5 text-brand-600" /> {document.name}{document.is_mandatory ? " (required)" : ""}</li>) : <li className="text-xs text-ink-400">No documents specified.</li>}</ul></section>
             </div>
+            <WorkflowPanel workflow={workflow} />
           </div>
         </div>
         <aside className="surface h-fit p-6">
           <CheckCircle2 className="h-8 w-8 text-brand-600" />
-          <h2 className="mt-4 font-display text-lg font-bold text-ink-950">Definition information</h2>
-          <p className="mt-2 text-xs leading-relaxed text-ink-500">This page shows the insurer&apos;s published product definition. It does not quote a premium, calculate rates, issue cover or create a policy.</p>
-          <Alert tone="info" className="mt-5">Motor products remain available through the existing quote and policy workflow on the main marketplace.</Alert>
-          <Link to="/marketplace" className="mt-5 block"><Button className="w-full">Visit motor marketplace</Button></Link>
+          <h2 className="mt-4 font-display text-lg font-bold text-ink-950">Quotation options</h2>
+          <p className="mt-2 text-xs leading-relaxed text-ink-500">This page shows the insurer&apos;s published product definition. Premiums and acceptance are determined by the insurer, not calculated in the browser.</p>
+          <Alert tone="info" className="mt-5" title={CATEGORY_AVAILABILITY_LABEL}>Start an insurer-configured quotation, or browse other published products in {categoryName}.</Alert>
+          <Link to={`/marketplace/quotations/${item.id}`} className="mt-5 block"><Button className="w-full">Start a quotation <ArrowRight className="h-4 w-4" /></Button></Link>
+          <Link to={code ? catalogCategoryHref(code) : "/marketplace/catalog"} className="mt-2 block"><Button variant="secondary" className="w-full">More {categoryName} products</Button></Link>
+          <Link to={quotationCategoryHref(code)} className="mt-2 block"><Button variant="ghost" className="w-full">All quotations in this line</Button></Link>
+          {code === "motor" && <Link to="/app/marketplace?line=motor" className="mt-2 block"><Button variant="ghost" className="w-full">Visit motor marketplace</Button></Link>}
         </aside>
       </div>
     </div>

@@ -105,6 +105,7 @@ ALLOWED_TRANSITIONS = {
         {WorkflowStatus.APPROVED, WorkflowStatus.APPROVED_WITH_CONDITIONS},
         WorkflowStatus.READY_FOR_POLICY_ISSUANCE,
     ),
+    "policy_issued": ({WorkflowStatus.READY_FOR_POLICY_ISSUANCE}, WorkflowStatus.POLICY_ISSUED),
 }
 
 
@@ -123,6 +124,7 @@ NOTIFICATION_TEXT = {
     "withdraw": ("Application withdrawn", "Your application has been withdrawn."),
     "expire": ("Application expired", "Your application has expired."),
     "ready_for_issuance": ("Ready for policy issuance", "Your application is ready for the policy issuance handoff."),
+    "policy_issued": ("Policy issued", "Your policy has been issued and is available in your policies."),
 }
 
 

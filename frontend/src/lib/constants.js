@@ -71,16 +71,31 @@ export const PRODUCT_CATEGORIES = [
 
 export const INSURANCE_LINES = [
   { value: "motor", label: "Motor", description: "Personal vehicles, fleets, motorcycles and commercial transport.", status: "live" },
-  { value: "health", label: "Health and medical", description: "Individual, family and employer medical protection.", status: "planned" },
-  { value: "life", label: "Life", description: "Long-term protection for individuals, families and dependants.", status: "planned" },
-  { value: "business", label: "Business and commercial", description: "Cover for organisations, operations, people and assets.", status: "planned" },
-  { value: "property", label: "Property and home", description: "Homes, buildings, contents and property risks.", status: "planned" },
-  { value: "travel", label: "Travel", description: "Protection for journeys, cancellations and travel emergencies.", status: "planned" },
-  { value: "marine", label: "Marine and cargo", description: "Cargo, transit and commercial maritime risks.", status: "planned" },
-  { value: "agriculture", label: "Agriculture", description: "Farms, livestock, crops and agricultural operations.", status: "planned" },
-  { value: "accident", label: "Personal accident", description: "Financial support after accidental injury or loss.", status: "planned" },
-  { value: "liability", label: "Liability", description: "Protection against legal and third-party obligations.", status: "planned" },
+  { value: "health", label: "Health and medical", description: "Individual, family and employer medical protection.", status: "catalog" },
+  { value: "life", label: "Life", description: "Long-term protection for individuals, families and dependants.", status: "catalog" },
+  { value: "business", label: "Business and commercial", description: "Cover for organisations, operations, people and assets.", status: "catalog" },
+  { value: "property", label: "Property and home", description: "Homes, buildings, contents and property risks.", status: "catalog" },
+  { value: "travel", label: "Travel", description: "Protection for journeys, cancellations and travel emergencies.", status: "catalog" },
+  { value: "marine", label: "Marine and cargo", description: "Cargo, transit and commercial maritime risks.", status: "catalog" },
+  { value: "agriculture", label: "Agriculture", description: "Farms, livestock, crops and agricultural operations.", status: "catalog" },
+  { value: "accident", label: "Personal accident", description: "Financial support after accidental injury or loss.", status: "catalog" },
+  { value: "liability", label: "Liability", description: "Protection against legal and third-party obligations.", status: "catalog" },
 ];
+
+export const CATEGORY_CATALOG_CODES = {
+  motor: "motor",
+  health: "health_medical",
+  life: "life",
+  business: "business_commercial",
+  property: "property_home",
+  travel: "travel",
+  marine: "marine_cargo",
+  agriculture: "agriculture",
+  accident: "personal_accident",
+  liability: "liability",
+};
+
+export const CATEGORY_AVAILABILITY_LABEL = "Available through insurer-configured products";
 
 export const CLAIM_TYPES = [
   { value: "accident", label: "Accident" },
@@ -89,6 +104,20 @@ export const CLAIM_TYPES = [
   { value: "third_party", label: "Third party liability" },
   { value: "windshield", label: "Windshield" },
   { value: "other", label: "Other" },
+];
+
+export const MULTILINE_CLAIM_TYPES = [
+  { value: "incident", label: "Incident" },
+  { value: "loss", label: "Loss" },
+  { value: "damage", label: "Damage" },
+  { value: "illness", label: "Illness" },
+  { value: "liability", label: "Liability" },
+];
+
+export const ASSESSMENT_RECOMMENDATIONS = [
+  { value: "approve", label: "Approve" },
+  { value: "review", label: "Needs review" },
+  { value: "decline", label: "Decline" },
 ];
 
 export const VEHICLE_CATEGORIES = [

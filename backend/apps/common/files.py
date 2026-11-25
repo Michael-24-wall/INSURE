@@ -3,7 +3,7 @@ import os
 from django.http import FileResponse
 
 
-def protected_file_response(file_field, filename=None):
+def protected_file_response(file_field, filename=None, content_type="application/octet-stream"):
     """Return a private, non-cacheable attachment for an authorised caller."""
     if not file_field:
         return None
@@ -12,7 +12,7 @@ def protected_file_response(file_field, filename=None):
         file_field.open("rb"),
         as_attachment=True,
         filename=name,
-        content_type="application/octet-stream",
+        content_type=content_type,
     )
     response["Cache-Control"] = "private, no-store"
     response["Pragma"] = "no-cache"

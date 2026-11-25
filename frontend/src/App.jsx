@@ -10,6 +10,10 @@ import PublicCategory from "./pages/public/Category";
 import PublicProductDetail from "./pages/public/ProductDetail";
 import PublicInsurers from "./pages/public/Insurers";
 import PublicInsurerDetail from "./pages/public/InsurerDetail";
+import BrokerDirectory from "./pages/public/BrokerDirectory";
+import BrokerContentList from "./pages/public/BrokerContentList";
+import BrokerContentDetail from "./pages/public/BrokerContentDetail";
+import BrokerPublisherProfile from "./pages/public/BrokerPublisherProfile";
 import CatalogHome from "./pages/public/CatalogHome";
 import CatalogCategory from "./pages/public/CatalogCategory";
 import CatalogProductDetail from "./pages/public/CatalogProductDetail";
@@ -33,6 +37,7 @@ import CustomerAttribution from "./pages/customer/CustomerAttribution";
 import Vehicles from "./pages/customer/Vehicles";
 import VehicleDetail from "./pages/customer/VehicleDetail";
 import Marketplace from "./pages/customer/Marketplace";
+import BrokerContentHub from "./pages/customer/BrokerContentHub";
 import ProviderDashboard from "./pages/provider/ProviderDashboard";
 import CRMDashboard from "./pages/provider/CRMDashboard";
 import WorkQueue from "./pages/provider/WorkQueue";
@@ -47,6 +52,8 @@ import ProviderSettings from "./pages/provider/ProviderSettings";
 import ProviderBusinessNetwork from "./pages/provider/BusinessNetwork";
 import ProviderBrokerManagement from "./pages/provider/BrokerManagement";
 import Workforce from "./pages/provider/Workforce";
+import PaymentSettings from "./pages/provider/PaymentSettings";
+import Renewals from "./pages/provider/Renewals";
 import BrokerDashboard from "./pages/broker/BrokerDashboard";
 import BrokerReferrals from "./pages/broker/BrokerReferrals";
 import BrokerApplications from "./pages/broker/BrokerApplications";
@@ -79,12 +86,18 @@ import ApplicationWorkflowStart from "./pages/applications/ApplicationWorkflowSt
 import ApplicationWorkflowDetail from "./pages/applications/ApplicationWorkflowDetail";
 import Policies from "./pages/Policies";
 import PolicyDetail from "./pages/PolicyDetail";
+import MultilinePolicies from "./pages/MultilinePolicies";
+import MultilinePolicyDetail from "./pages/MultilinePolicyDetail";
 import Payments from "./pages/Payments";
 import Claims from "./pages/claims/Claims";
 import ClaimDetail from "./pages/claims/ClaimDetail";
 import Inspections from "./pages/inspections/Inspections";
 import InspectionDetail from "./pages/inspections/InspectionDetail";
+import MultilineAssessments from "./pages/inspections/MultilineAssessments";
+import MultilineAssessmentDetail from "./pages/inspections/MultilineAssessmentDetail";
+import CashStatus from "./pages/finance/CashStatus";
 import Notifications from "./pages/Notifications";
+import NotificationSettings from "./pages/NotificationSettings";
 import Profile from "./pages/Profile";
 
 const AdminDashboard = lazy(() => import("./pages/admin/AdminDashboard"));
@@ -106,6 +119,11 @@ export default function App() {
 
       <Route element={<PublicLayout />}>
         <Route path="/marketplace" element={<PublicMarketplace />} />
+        <Route path="/marketplace/brokers" element={<BrokerDirectory />} />
+        <Route path="/marketplace/brokers/:brokerId" element={<BrokerPublisherProfile />} />
+        <Route path="/marketplace/learn" element={<BrokerContentList contentType="educational" />} />
+        <Route path="/marketplace/announcements" element={<BrokerContentList contentType="announcement" />} />
+        <Route path="/marketplace/broker-content/:slug" element={<BrokerContentDetail />} />
         <Route path="/marketplace/catalog" element={<CatalogHome />} />
         <Route path="/marketplace/catalog/category/:code" element={<CatalogCategory />} />
         <Route path="/marketplace/catalog/product/:id" element={<CatalogProductDetail />} />
@@ -130,6 +148,8 @@ export default function App() {
       <Route element={<ProtectedRoute />}>
         <Route element={<AppShell />}>
           <Route path="/notifications" element={<Notifications />} />
+          <Route path="/settings/notifications" element={<NotificationSettings />} />
+          <Route path="/finance/cash-status" element={<CashStatus />} />
           <Route path="/profile" element={<Profile />} />
           <Route path="/invitations/accept" element={<AcceptInvitation />} />
 
@@ -144,6 +164,7 @@ export default function App() {
             <Route path="/app/vehicles" element={<Vehicles />} />
             <Route path="/app/vehicles/:id" element={<VehicleDetail />} />
             <Route path="/app/marketplace" element={<Marketplace />} />
+            <Route path="/app/broker-content" element={<BrokerContentHub />} />
             <Route path="/app/quotes" element={<Quotations />} />
             <Route path="/app/quotes/:id" element={<QuotationDetail />} />
             <Route path="/app/applications" element={<Applications />} />
@@ -154,6 +175,8 @@ export default function App() {
             <Route path="/app/application-workflows/:id" element={<ApplicationWorkflowDetail />} />
             <Route path="/app/policies" element={<Policies />} />
             <Route path="/app/policies/:id" element={<PolicyDetail />} />
+            <Route path="/app/multiline-policies" element={<MultilinePolicies />} />
+            <Route path="/app/multiline-policies/:id" element={<MultilinePolicyDetail />} />
             <Route path="/app/claims" element={<Claims />} />
             <Route path="/app/claims/:id" element={<ClaimDetail />} />
             <Route path="/app/payments" element={<Payments />} />
@@ -186,7 +209,11 @@ export default function App() {
             <Route path="/provider/application-workflows/:id" element={<ApplicationWorkflowDetail />} />
             <Route path="/provider/policies" element={<Policies />} />
             <Route path="/provider/policies/:id" element={<PolicyDetail />} />
+            <Route path="/provider/multiline-policies" element={<MultilinePolicies />} />
+            <Route path="/provider/multiline-policies/:id" element={<MultilinePolicyDetail />} />
             <Route path="/provider/payments" element={<Payments />} />
+            <Route path="/provider/payment-settings" element={<PaymentSettings />} />
+            <Route path="/provider/renewals" element={<Renewals />} />
             <Route path="/provider/analytics" element={<EnterpriseDashboard dashboardType="executive" title="Executive analytics" description="Live acquisition, application and policy intelligence for this insurer." />} />
             <Route path="/provider/analytics/finance" element={<EnterpriseDashboard dashboardType="finance" title="Financial reporting" description="Verified payment, refund and existing commission records without accounting recognition." />} />
             <Route path="/provider/analytics/claims" element={<EnterpriseDashboard dashboardType="claims" title="Claims analytics" description="Claims lifecycle, category workload and processing duration from recorded claim activity." />} />
@@ -201,12 +228,16 @@ export default function App() {
             <Route path="/inspector" element={<InspectorDashboard />} />
             <Route path="/inspector/inspections" element={<Inspections />} />
             <Route path="/inspector/inspections/:id" element={<InspectionDetail />} />
+            <Route path="/inspector/multiline-assessments" element={<MultilineAssessments />} />
+            <Route path="/inspector/multiline-assessments/:id" element={<MultilineAssessmentDetail />} />
           </Route>
 
           <Route element={<ProtectedRoute roles={["agent"]} />}>
             <Route path="/agent" element={<AgentDashboard />} />
             <Route path="/agent/policies" element={<Policies />} />
             <Route path="/agent/policies/:id" element={<PolicyDetail />} />
+            <Route path="/agent/multiline-policies" element={<MultilinePolicies />} />
+            <Route path="/agent/multiline-policies/:id" element={<MultilinePolicyDetail />} />
             <Route path="/agent/commissions" element={<Commissions />} />
           </Route>
 
@@ -244,6 +275,8 @@ export default function App() {
             <Route path="/admin/underwriting/:id" element={<UnderwritingCase />} />
             <Route path="/admin/application-workflows" element={<ApplicationWorkflows />} />
             <Route path="/admin/application-workflows/:id" element={<ApplicationWorkflowDetail />} />
+            <Route path="/admin/multiline-policies" element={<MultilinePolicies />} />
+            <Route path="/admin/multiline-policies/:id" element={<MultilinePolicyDetail />} />
             <Route path="/admin/deals" element={<AdminDealModeration />} />
             <Route path="/admin/attribution" element={<AdminAttribution />} />
             <Route path="/admin/audit" element={<AuditLog />} />
@@ -254,11 +287,15 @@ export default function App() {
 
           <Route element={<ProtectedRoute roles={CLAIMS} />}>
             <Route path="/claims" element={<Claims />} />
+            <Route path="/claims/multiline-assessments" element={<MultilineAssessments />} />
+            <Route path="/claims/multiline-assessments/:id" element={<MultilineAssessmentDetail />} />
             <Route path="/claims/:id" element={<ClaimDetail />} />
           </Route>
 
           <Route element={<ProtectedRoute roles={INSPECTIONS} />}>
             <Route path="/inspections" element={<Inspections />} />
+            <Route path="/inspections/multiline-assessments" element={<MultilineAssessments />} />
+            <Route path="/inspections/multiline-assessments/:id" element={<MultilineAssessmentDetail />} />
             <Route path="/inspections/:id" element={<InspectionDetail />} />
           </Route>
         </Route>

@@ -424,7 +424,27 @@ class PasswordResetConfirmSerializer(serializers.Serializer):
 
 
 class EmailVerifySerializer(serializers.Serializer):
-    token = serializers.UUIDField()
+    token = serializers.UUIDField(required=False)
+    email = serializers.EmailField(required=False)
+    otp = serializers.CharField(required=False, min_length=6, max_length=6)
+
+    def validate(self, attrs):
+        if attrs.get("token"):
+            return attrs
+        email = attrs.get("email")
+        otp = str(attrs.get("otp") or "")
+        if email and otp.isdigit():
+            attrs["email"] = email.lower()
+            attrs["otp"] = otp
+            return attrs
+        raise serializers.ValidationError("Provide a verification token, or your email and 6-digit code.")
+
+
+class ResendVerificationOtpSerializer(serializers.Serializer):
+    email = serializers.EmailField()
+
+    def validate_email(self, value):
+        return value.lower()
 
 
 class TotpCodeSerializer(serializers.Serializer):

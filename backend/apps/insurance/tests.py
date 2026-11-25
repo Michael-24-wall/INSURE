@@ -8,6 +8,7 @@ from apps.accounts.models import User
 from apps.common.tests_utils import (
     add_member,
     auth_client,
+    create_policy,
     make_insurer,
     make_org,
     make_product,
@@ -450,6 +451,52 @@ class MarketplaceTests(TestCase):
         self.assertEqual(submit.status_code, 400)
 
 
+
+
+class PolicyRenewalTests(TestCase):
+    def setUp(self):
+        self.customer = make_user("renewalcustomer@example.com")
+        self.other = make_user("renewalother@example.com")
+        self.org = make_org("Renewal Insurance")
+        self.provider = make_user("renewalprovider@example.com", role=User.Role.PROVIDER_ADMIN)
+        add_member(self.provider, self.org, Membership.Role.OWNER)
+        self.insurer = make_insurer(self.org, "Renewal Insurance")
+        self.product = make_product(self.insurer, code="REN-COMP", rate="5.0000")
+        self.vehicle = make_vehicle(self.customer, reg="KRN 001A")
+        self.policy = create_policy(
+            self.customer, insurer=self.insurer, product=self.product, vehicle=self.vehicle
+        )
+        self.client_auth = auth_client(self.customer)
+
+    def test_active_policy_can_request_renewal(self):
+        existing_ids = set(QuotationRequest.objects.values_list("id", flat=True))
+
+        response = self.client_auth.post(f"/api/v1/policies/{self.policy.id}/renew/")
+
+        self.assertEqual(response.status_code, 201, response.content)
+        renewal = QuotationRequest.objects.exclude(id__in=existing_ids).get()
+        self.assertEqual(renewal.customer_id, self.customer.id)
+        self.assertEqual(renewal.vehicle_id, self.vehicle.id)
+        self.assertIn("Renewal of policy", renewal.notes)
+        self.assertTrue(renewal.quotations.exists())
+
+    def test_cancelled_policy_cannot_request_renewal(self):
+        self.policy.status = Policy.Status.CANCELLED
+        self.policy.save(update_fields=["status"])
+        before = QuotationRequest.objects.count()
+
+        response = self.client_auth.post(f"/api/v1/policies/{self.policy.id}/renew/")
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(QuotationRequest.objects.count(), before)
+
+    def test_other_customer_cannot_renew_policy(self):
+        before = QuotationRequest.objects.count()
+
+        response = auth_client(self.other).post(f"/api/v1/policies/{self.policy.id}/renew/")
+
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(QuotationRequest.objects.count(), before)
 
 
 class DealerInsurerWorkflowTests(TestCase):

@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import DamageRecord, Inspection
+from .models import DamageRecord, Inspection, MultilineAssessment
 
 
 class DamageInline(admin.TabularInline):
@@ -17,3 +17,10 @@ class InspectionAdmin(admin.ModelAdmin):
 
 
 admin.site.register(DamageRecord)
+
+
+@admin.register(MultilineAssessment)
+class MultilineAssessmentAdmin(admin.ModelAdmin):
+    list_display = ("assessment_number", "category_code", "status", "inspector", "recommendation", "scheduled_at")
+    list_filter = ("status", "category_code", "recommendation")
+    search_fields = ("assessment_number", "multiline_policy__policy_number", "claim__claim_number")

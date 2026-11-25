@@ -393,6 +393,7 @@ class ApplicationIssuanceHandoff(TimeStampedModel):
         NOT_READY = "not_ready", "Not Ready"
         READY = "ready", "Ready"
         BLOCKED = "blocked", "Blocked"
+        ISSUED = "issued", "Issued"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     workflow = models.OneToOneField(ApplicationWorkflow, on_delete=models.CASCADE, related_name="issuance_handoff")

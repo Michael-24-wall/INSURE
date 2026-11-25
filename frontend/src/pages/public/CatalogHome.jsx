@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { ArrowRight, GitCompareArrows, ShieldCheck } from "lucide-react";
 import { Link } from "react-router-dom";
 import api, { listData } from "../../api/client";
+import { catalogCategoryHref } from "../../lib/insurance";
 import { Badge, Button, PageLoader } from "../../components/ui";
 import { CatalogIcon } from "../../components/CatalogIcon";
 import { readCompareIds, toggleCompareId, writeCompareIds } from "./catalogStore";
@@ -34,10 +35,10 @@ export default function CatalogHome() {
         <div className="mx-auto max-w-7xl">
           <Badge className="border-white/20 bg-white/10 text-white">Multi-line insurance marketplace</Badge>
           <h1 className="mt-5 max-w-3xl font-display text-3xl font-bold tracking-tight sm:text-5xl">Explore cover across ten insurance categories.</h1>
-          <p className="mt-5 max-w-2xl text-sm leading-relaxed text-brand-100 sm:text-base">Browse real product definitions from verified insurers. Motor products remain fully transactional; expanding lines are labelled clearly and never presented with invented prices or benefits.</p>
+          <p className="mt-5 max-w-2xl text-sm leading-relaxed text-brand-100 sm:text-base">Browse insurer-configured products across all ten lines. Availability depends on insurers publishing definitions and platform review; no prices or benefits are invented here.</p>
           <div className="mt-8 flex flex-wrap gap-3">
             <a href="#categories"><Button variant="accent" icon={ArrowRight}>Browse categories</Button></a>
-            <Link to="/marketplace"><Button variant="dark">Visit motor marketplace</Button></Link>
+            <Link to="/marketplace/quotations"><Button variant="dark">Browse dynamic quotations</Button></Link>
           </div>
         </div>
       </section>
@@ -49,11 +50,11 @@ export default function CatalogHome() {
         </div>
         <div className="mt-7 grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
           {categoryRows.map((category) => (
-            <Link key={category.id} to={`/marketplace/catalog/category/${category.stable_code}`} className="surface group p-5 transition hover:-translate-y-0.5 hover:shadow-soft">
+            <Link key={category.id} to={catalogCategoryHref(category.stable_code)} className="surface group p-5 transition hover:-translate-y-0.5 hover:shadow-soft">
               <span className="grid h-11 w-11 place-items-center rounded-xl bg-brand-50 text-brand-700"><CatalogIcon name={category.icon} /></span>
               <p className="mt-4 font-display text-sm font-bold text-ink-950">{category.display_name}</p>
               <p className="mt-2 line-clamp-2 text-[11px] leading-relaxed text-ink-500">{category.description}</p>
-              <div className="mt-4 flex items-center justify-between"><Badge tone={category.publication_available ? "green" : "amber"}>{category.publication_available ? "Available" : "Expanding"}</Badge><ArrowRight className="h-4 w-4 text-ink-300 transition group-hover:text-brand-600" /></div>
+              <div className="mt-4 flex items-center justify-between"><Badge tone={category.publication_available ? "green" : "amber"}>{category.publication_available ? "Available" : "Awaiting configuration"}</Badge><ArrowRight className="h-4 w-4 text-ink-300 transition group-hover:text-brand-600" /></div>
             </Link>
           ))}
         </div>
@@ -84,7 +85,7 @@ export default function CatalogHome() {
             ))}
           </div>
         ) : (
-          <div className="surface mt-7 p-12 text-center"><GitCompareArrows className="mx-auto h-9 w-9 text-ink-300" /><p className="mt-3 text-sm font-bold text-ink-800">No published products yet</p><p className="mt-1 text-xs text-ink-400">Expanding categories are visible above. Product definitions appear here only after platform approval and publication.</p></div>
+          <div className="surface mt-7 p-12 text-center"><GitCompareArrows className="mx-auto h-9 w-9 text-ink-300" /><p className="mt-3 text-sm font-bold text-ink-800">No published products yet</p><p className="mt-1 text-xs text-ink-400">Categories listed above accept insurer-configured products. Definitions appear here only after platform approval and publication.</p></div>
         )}
       </section>
 

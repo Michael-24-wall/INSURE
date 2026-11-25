@@ -5,7 +5,8 @@ from decimal import Decimal
 from django.conf import settings
 from django.db.models import Q
 from django.shortcuts import get_object_or_404
-from rest_framework import status, viewsets
+from django.utils import timezone
+from rest_framework import serializers, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.permissions import AllowAny, IsAuthenticated
@@ -16,15 +17,21 @@ from rest_framework.views import APIView
 from apps.accounts.models import AgentProfile, User
 from apps.audit.services import log_action
 from apps.common.models import is_platform_admin, user_org_ids
-from apps.insurance.models import Application, Policy
+from apps.dynamic_quotation.models import DynamicApplication
+from apps.insurance.models import Application, Insurer, Policy
 from apps.integrations.models import WebhookEvent
 from apps.notifications.services import notify
+from apps.organizations.models import Organization
 
-from .models import Commission, Payment, Refund, Transaction
+from .models import Commission, InsurerPaymentSetting, Payment, Refund, Transaction
 from .serializers import (
     CommissionCreateSerializer,
     CommissionSerializer,
+    DirectInitiatePaymentSerializer,
+    DirectPaymentMethodSerializer,
     InitiatePaymentSerializer,
+    InsurerPaymentSettingSerializer,
+    InsurerSettingReviewSerializer,
     PaymentSerializer,
     RefundCreateSerializer,
     RefundSerializer,
@@ -37,7 +44,11 @@ from .services import (
     create_refund,
     gateway_status,
     handle_stk_callback,
+    initiate_direct_dynamic_premium_payment,
+    initiate_direct_premium_payment,
+    initiate_dynamic_premium_payment,
     initiate_premium_payment,
+    setting_destination_complete,
     verify_card_payment,
 )
 
@@ -46,7 +57,8 @@ logger = logging.getLogger(__name__)
 
 def _scope_payments(user):
     qs = Payment.objects.select_related(
-        "user", "application", "policy", "claim", "application__quotation__insurer"
+        "user", "application", "dynamic_application", "dynamic_application__insurer", "policy", "claim",
+        "application__quotation__insurer"
     ).prefetch_related("transactions", "refunds")
     if is_platform_admin(user):
         return qs
@@ -55,6 +67,7 @@ def _scope_payments(user):
     org_ids = user_org_ids(user)
     return qs.filter(
         Q(application__quotation__insurer__organization_id__in=org_ids)
+        | Q(dynamic_application__insurer__organization_id__in=org_ids)
         | Q(policy__insurer__organization_id__in=org_ids)
         | Q(claim__policy__insurer__organization_id__in=org_ids)
     ).distinct()
@@ -76,18 +89,32 @@ class PaymentViewSet(viewsets.ReadOnlyModelViewSet):
             raise PermissionDenied("Only customers can initiate premium payments.")
         serializer = InitiatePaymentSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        application = get_object_or_404(
-            Application, pk=serializer.validated_data["application"], customer=request.user
-        )
         idem = request.headers.get("Idempotency-Key")
         try:
-            payment, created = initiate_premium_payment(
-                request.user,
-                application,
-                serializer.validated_data["method"],
-                serializer.validated_data.get("phone", ""),
-                idem,
-            )
+            if serializer.validated_data.get("dynamic_application"):
+                application = get_object_or_404(
+                    DynamicApplication,
+                    pk=serializer.validated_data["dynamic_application"],
+                    customer=request.user,
+                )
+                payment, created = initiate_dynamic_premium_payment(
+                    request.user,
+                    application,
+                    serializer.validated_data["method"],
+                    serializer.validated_data.get("phone", ""),
+                    idem,
+                )
+            else:
+                application = get_object_or_404(
+                    Application, pk=serializer.validated_data["application"], customer=request.user
+                )
+                payment, created = initiate_premium_payment(
+                    request.user,
+                    application,
+                    serializer.validated_data["method"],
+                    serializer.validated_data.get("phone", ""),
+                    idem,
+                )
         except PaymentError as exc:
             raise ValidationError({"detail": str(exc)})
         log_action(request.user, "payment.initiated", payment)
@@ -107,6 +134,8 @@ class PaymentViewSet(viewsets.ReadOnlyModelViewSet):
             insurer_org_id = None
             if payment.application_id:
                 insurer_org_id = payment.application.quotation.insurer.organization_id
+            elif payment.dynamic_application_id:
+                insurer_org_id = payment.dynamic_application.insurer.organization_id
             elif payment.policy_id:
                 insurer_org_id = payment.policy.insurer.organization_id
             elif payment.claim_id:
@@ -134,6 +163,8 @@ class PaymentViewSet(viewsets.ReadOnlyModelViewSet):
             insurer_org_id = None
             if payment.application_id:
                 insurer_org_id = payment.application.quotation.insurer.organization_id
+            elif payment.dynamic_application_id:
+                insurer_org_id = payment.dynamic_application.insurer.organization_id
             elif payment.policy_id:
                 insurer_org_id = payment.policy.insurer.organization_id
             elif payment.claim_id:
@@ -168,6 +199,221 @@ class PaymentViewSet(viewsets.ReadOnlyModelViewSet):
                 "provider_reference": payment.provider_reference,
                 "purpose": payment.purpose,
             }
+        )
+
+
+class InsurerPaymentSettingViewSet(viewsets.ModelViewSet):
+    serializer_class = InsurerPaymentSettingSerializer
+    permission_classes = [IsAuthenticated]
+    http_method_names = ["get", "post", "patch", "delete", "head", "options"]
+
+    def _guard(self):
+        user = self.request.user
+        if not is_platform_admin(user) and user.role not in {User.Role.PROVIDER_ADMIN, User.Role.PROVIDER_STAFF}:
+            raise PermissionDenied("Only insurer staff or platform administrators can manage payment settings.")
+
+    def get_queryset(self):
+        self._guard()
+        qs = InsurerPaymentSetting.objects.select_related(
+            "insurer", "insurer__organization", "verified_by", "updated_by"
+        )
+        if is_platform_admin(self.request.user):
+            return qs
+        return qs.filter(insurer__organization_id__in=user_org_ids(self.request.user))
+
+    def create(self, request, *args, **kwargs):
+        self._guard()
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        insurer = serializer.validated_data.get("insurer")
+        if (
+            insurer
+            and not is_platform_admin(request.user)
+            and insurer.organization_id not in user_org_ids(request.user)
+        ):
+            raise PermissionDenied("You cannot configure payment settings for this insurer.")
+        serializer.save(updated_by=request.user)
+        return Response(serializer.data, status=status.HTTP_201_CREATED)
+
+    def perform_update(self, serializer):
+        new_insurer = serializer.validated_data.get("insurer")
+        if new_insurer and new_insurer.pk != serializer.instance.insurer_id:
+            raise ValidationError({"insurer": "The insurer cannot be changed."})
+        serializer.save(updated_by=self.request.user)
+
+
+class AdminInsurerPaymentSettingViewSet(viewsets.ReadOnlyModelViewSet):
+    serializer_class = InsurerPaymentSettingSerializer
+    permission_classes = [IsAuthenticated]
+
+    def initial(self, request, *args, **kwargs):
+        super().initial(request, *args, **kwargs)
+        if not is_platform_admin(request.user):
+            raise PermissionDenied("Only platform administrators can review insurer payment settings.")
+
+    def get_queryset(self):
+        return InsurerPaymentSetting.objects.select_related(
+            "insurer", "insurer__organization", "verified_by", "updated_by"
+        )
+
+    def _reviewer(self, request):
+        serializer = InsurerSettingReviewSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        if str(serializer.validated_data["reviewer"]) != str(request.user.pk):
+            raise ValidationError({"reviewer": "Reviewer must be the authenticated platform administrator."})
+        return serializer.validated_data
+
+    def _validate_review(self, setting):
+        if not setting_destination_complete(setting):
+            raise ValidationError("The insurer payment destination is incomplete.")
+        if (
+            setting.method in {InsurerPaymentSetting.Method.MPESA, InsurerPaymentSetting.Method.CARD}
+            and not setting.allowlist_documented
+        ):
+            raise ValidationError("Allowlist documentation is required for this payment method.")
+
+    def _audit(self, request, setting, action, previous):
+        log_action(
+            request.user,
+            action,
+            setting,
+            changes={
+                "insurer_id": str(setting.insurer_id),
+                "method": setting.method,
+                "from_status": previous,
+                "to_status": setting.status,
+                "enabled": setting.enabled,
+                "reviewer": str(request.user.pk),
+            },
+        )
+
+    @action(detail=True, methods=["post"], url_path="verify")
+    def verify(self, request, pk=None):
+        setting = self.get_object()
+        self._reviewer(request)
+        if setting.status == InsurerPaymentSetting.Status.VERIFIED:
+            raise ValidationError("This payment setting is already verified.")
+        self._validate_review(setting)
+        previous = setting.status
+        setting.status = InsurerPaymentSetting.Status.VERIFIED
+        setting.verified_by = request.user
+        setting.verified_at = timezone.now()
+        setting.updated_by = request.user
+        setting.save(update_fields=["status", "verified_by", "verified_at", "updated_by", "updated_at"])
+        self._audit(request, setting, "insurer_payment_setting.verified", previous)
+        return Response(self.get_serializer(setting).data)
+
+    @action(detail=True, methods=["post"], url_path="suspend")
+    def suspend(self, request, pk=None):
+        setting = self.get_object()
+        self._reviewer(request)
+        if setting.status == InsurerPaymentSetting.Status.SUSPENDED:
+            raise ValidationError("This payment setting is already suspended.")
+        previous = setting.status
+        setting.status = InsurerPaymentSetting.Status.SUSPENDED
+        setting.enabled = False
+        setting.verified_by = None
+        setting.verified_at = None
+        setting.updated_by = request.user
+        setting.save(update_fields=["status", "enabled", "verified_by", "verified_at", "updated_by", "updated_at"])
+        self._audit(request, setting, "insurer_payment_setting.suspended", previous)
+        return Response(self.get_serializer(setting).data)
+
+    @action(detail=True, methods=["post"], url_path="activate")
+    def activate(self, request, pk=None):
+        setting = self.get_object()
+        self._reviewer(request)
+        self._validate_review(setting)
+        previous = setting.status
+        setting.status = InsurerPaymentSetting.Status.VERIFIED
+        setting.enabled = True
+        setting.verified_by = request.user
+        setting.verified_at = timezone.now()
+        setting.updated_by = request.user
+        setting.save(update_fields=["status", "enabled", "verified_by", "verified_at", "updated_by", "updated_at"])
+        self._audit(request, setting, "insurer_payment_setting.activated", previous)
+        return Response(self.get_serializer(setting).data)
+
+
+class DirectPaymentMethodsView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        if request.user.role != User.Role.CUSTOMER:
+            raise PermissionDenied("Only customers can discover direct payment methods.")
+        raw_insurer = request.query_params.get("insurer")
+        if not raw_insurer:
+            raise ValidationError({"insurer": "This query parameter is required."})
+        try:
+            insurer_id = serializers.UUIDField().to_internal_value(raw_insurer)
+        except serializers.ValidationError:
+            raise ValidationError({"insurer": "A valid insurer UUID is required."})
+        insurer = Insurer.objects.filter(
+            pk=insurer_id, is_active=True, organization__status=Organization.Status.VERIFIED
+        ).first()
+        if not insurer:
+            return Response([])
+        qs = InsurerPaymentSetting.objects.filter(
+            insurer=insurer,
+            enabled=True,
+            status=InsurerPaymentSetting.Status.VERIFIED,
+            currency="KES",
+        ).select_related("insurer")
+        return Response(DirectPaymentMethodSerializer(qs, many=True).data)
+
+
+class DirectPaymentInitiateView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        if request.user.role != User.Role.CUSTOMER:
+            raise PermissionDenied("Only customers can initiate direct payments.")
+        serializer = DirectInitiatePaymentSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        idempotency_key = (request.headers.get("Idempotency-Key") or "").strip()
+        if not idempotency_key:
+            raise ValidationError({"Idempotency-Key": "This header is required."})
+        try:
+            if serializer.validated_data.get("dynamic_application"):
+                application = get_object_or_404(
+                    DynamicApplication,
+                    pk=serializer.validated_data["dynamic_application"],
+                    customer=request.user,
+                )
+                payment, created = initiate_direct_dynamic_premium_payment(
+                    request.user,
+                    application,
+                    serializer.validated_data["method"],
+                    serializer.validated_data.get("phone", ""),
+                    idempotency_key,
+                )
+            else:
+                application = get_object_or_404(
+                    Application, pk=serializer.validated_data["application"], customer=request.user
+                )
+                payment, created = initiate_direct_premium_payment(
+                    request.user,
+                    application,
+                    serializer.validated_data["method"],
+                    serializer.validated_data.get("phone", ""),
+                    idempotency_key,
+                )
+        except PaymentError as exc:
+            raise ValidationError({"detail": str(exc)})
+        log_action(
+            request.user,
+            "payment.direct_initiated",
+            payment,
+            changes={
+                "direct_to_insurer": True,
+                "method": payment.method,
+                "insurer_id": str(payment.insurer_id),
+                "payment_setting_id": str(payment.payment_setting_id),
+            },
+        )
+        return Response(
+            {"payment": PaymentSerializer(payment).data, "created": created},
+            status=status.HTTP_201_CREATED if created else status.HTTP_200_OK,
         )
 
 

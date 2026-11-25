@@ -1,6 +1,8 @@
 import uuid
 
+from django.conf import settings
 from django.db import models
+from django.utils import timezone
 
 from apps.common.models import TimeStampedModel
 
@@ -100,3 +102,31 @@ class WebhookEvent(models.Model):
 
     def __str__(self):
         return f"{self.provider}:{self.event_id}"
+
+
+class KraPinVerification(TimeStampedModel):
+    class Status(models.TextChoices):
+        VERIFIED = "verified", "Verified"
+        INVALID = "invalid", "Invalid"
+        SUSPENDED = "suspended", "Suspended"
+        CANCELLED = "cancelled", "Cancelled"
+        STOPPED = "stopped", "Stopped"
+        UNAVAILABLE = "unavailable", "Unavailable"
+        ERROR = "error", "Error"
+
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="kra_pin_verifications")
+    purpose = models.CharField(max_length=40)
+    pin_fingerprint = models.CharField(max_length=64, db_index=True)
+    status = models.CharField(max_length=20, choices=Status.choices, db_index=True)
+    response_code = models.CharField(max_length=20, blank=True)
+    pin_status = models.CharField(max_length=20, blank=True)
+    taxpayer_type = models.CharField(max_length=100, blank=True)
+    transaction_id = models.CharField(max_length=100, blank=True)
+    checked_at = models.DateTimeField(default=timezone.now, db_index=True)
+
+    class Meta:
+        ordering = ["-checked_at"]
+        indexes = [models.Index(fields=["user", "checked_at"])]
+
+    def __str__(self):
+        return f"KRA PIN verification: {self.user_id} ({self.status})"

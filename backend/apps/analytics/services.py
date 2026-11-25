@@ -284,6 +284,10 @@ def record_marketplace_event(
     product=None,
     deal=None,
     insurer=None,
+    target_type=None,
+    target_id=None,
+    publisher_type=None,
+    publisher_id=None,
     dedupe_key=None,
     metadata=None,
 ):
@@ -293,7 +297,10 @@ def record_marketplace_event(
     insurer = insurer or getattr(product, "insurer", None) or getattr(deal, "insurer", None)
     subject_hash = _event_subject(request, user)
     target = product or deal or insurer
-    target_key = f"{target.__class__.__name__}:{target.pk}" if target is not None else "marketplace"
+    if target_type and target_id:
+        target_key = f"{target_type}:{target_id}"
+    else:
+        target_key = f"{target.__class__.__name__}:{target.pk}" if target is not None else "marketplace"
     dedupe_key = dedupe_key or f"{event_type}:{target_key}:{subject_hash}:{timezone.now().date().isoformat()}"
     try:
         with transaction.atomic():
@@ -305,6 +312,10 @@ def record_marketplace_event(
                     "deal": deal,
                     "insurer": insurer,
                     "subject_hash": subject_hash,
+                    "target_type": target_type or "",
+                    "target_id": str(target_id) if target_id else "",
+                    "publisher_type": publisher_type or "",
+                    "publisher_id": str(publisher_id) if publisher_id else "",
                     "metadata": _clean_metadata(metadata),
                 },
             )

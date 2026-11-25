@@ -28,7 +28,7 @@ const categories = [
     description: "Medical cover",
     icon: "HeartPulse",
     active: true,
-    publication_available: false,
+    publication_available: true,
   },
 ];
 
@@ -59,7 +59,16 @@ describe("CatalogHome", () => {
     expect(screen.getByText("Motor Insurance")).toBeInTheDocument();
     expect(screen.getByText("Health & Medical Insurance")).toBeInTheDocument();
     expect(screen.getByText("Motor Protect")).toBeInTheDocument();
-    expect(screen.getByText("Expanding")).toBeInTheDocument();
+    expect(screen.getAllByText("Available").length).toBeGreaterThan(0);
+    expect(screen.queryByText(/Expanding|Visit motor marketplace/i)).not.toBeInTheDocument();
+  });
+
+  it("routes every category card through its stable catalog code", () => {
+    render(<MemoryRouter><CatalogHome /></MemoryRouter>);
+    const hrefs = screen.getAllByRole("link").map((link) => link.getAttribute("href"));
+    expect(hrefs).toContain("/marketplace/catalog/category/motor");
+    expect(hrefs).toContain("/marketplace/catalog/category/health_medical");
+    expect(hrefs).toContain("/marketplace/quotations");
   });
 
   it("does not present unsupported pricing in public discovery", () => {

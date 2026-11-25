@@ -5,8 +5,10 @@ import { Button } from "./ui";
 
 const links = [
   ["/marketplace", "Marketplace"],
+  ["/marketplace/brokers", "Broker directory"],
+  ["/marketplace/learn", "Learn"],
+  ["/marketplace/announcements", "Announcements"],
   ["/marketplace/catalog", "All insurance lines"],
-  ["/marketplace/quotations", "Dynamic quotes"],
   ["/marketplace/insurers", "Verified insurers"],
 ];
 
@@ -42,16 +44,18 @@ export default function PublicLayout() {
           <div>
             <p className="text-xs font-bold uppercase tracking-[0.12em] text-ink-950">Marketplace</p>
             <div className="mt-4 space-y-2.5">
-              <Link to="/marketplace" className="block text-sm text-ink-500 hover:text-ink-900">Motor marketplace</Link>
+              <Link to="/marketplace" className="block text-sm text-ink-500 hover:text-ink-900">Insurance marketplace</Link>
+              <Link to="/marketplace/brokers" className="block text-sm text-ink-500 hover:text-ink-900">Broker directory</Link>
+              <Link to="/marketplace/learn" className="block text-sm text-ink-500 hover:text-ink-900">Educational content</Link>
+              <Link to="/marketplace/announcements" className="block text-sm text-ink-500 hover:text-ink-900">Announcements</Link>
               <Link to="/marketplace/catalog" className="block text-sm text-ink-500 hover:text-ink-900">Multi-line catalogue</Link>
-              <Link to="/marketplace/quotations" className="block text-sm text-ink-500 hover:text-ink-900">Dynamic quotes</Link>
               <Link to="/marketplace/insurers" className="block text-sm text-ink-500 hover:text-ink-900">Verified insurers</Link>
               <Link to="/register?type=provider" className="block text-sm text-ink-500 hover:text-ink-900">List your products</Link>
             </div>
           </div>
           <div>
             <p className="text-xs font-bold uppercase tracking-[0.12em] text-ink-950">Trust</p>
-            <p className="mt-4 text-sm leading-relaxed text-ink-500">Products shown here are published only after provider verification and platform review. Expanding lines are clearly labelled.</p>
+            <p className="mt-4 text-sm leading-relaxed text-ink-500">Products shown here are published only after provider verification and platform review. All ten lines accept insurer-configured products.</p>
           </div>
         </div>
         <div className="mx-auto flex max-w-7xl flex-col gap-2 border-t border-ink-200/60 px-4 py-5 text-[11px] text-ink-400 sm:flex-row sm:items-center sm:justify-between sm:px-6 lg:px-8">

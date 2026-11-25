@@ -21,9 +21,7 @@ export default function InsuranceCategoryCard({ category, selected = false, onCl
       </div>
       <div className="mt-4 flex items-center justify-between gap-3 border-t border-ink-100 pt-3">
         <span className="text-[10px] font-semibold uppercase tracking-[0.08em] text-ink-400">
-          {category.is_live
-            ? `${category.insurer_count || 0} ${category.insurer_count === 1 ? "provider" : "providers"} · ${category.product_count || 0} ${category.product_count === 1 ? "product" : "products"}`
-            : "Register your interest"}
+          {category.insurer_count || 0} {category.insurer_count === 1 ? "provider" : "providers"} · {category.product_count || 0} {category.product_count === 1 ? "product" : "products"}
         </span>
         {onClick ? (
           <ArrowRight className="h-3.5 w-3.5 text-brand-700" />

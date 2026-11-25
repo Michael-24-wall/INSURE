@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import Integration, IntegrationLog, WebhookEvent
+from .models import Integration, IntegrationLog, KraPinVerification, WebhookEvent
 
 
 @admin.register(Integration)
@@ -23,3 +23,17 @@ class WebhookEventAdmin(admin.ModelAdmin):
     list_display = ("provider", "event_id", "event_type", "signature_valid", "processed", "created_at")
     list_filter = ("provider", "signature_valid", "processed")
     readonly_fields = [f.name for f in WebhookEvent._meta.fields]
+
+
+@admin.register(KraPinVerification)
+class KraPinVerificationAdmin(admin.ModelAdmin):
+    list_display = ("created_at", "user", "purpose", "status", "response_code", "pin_status")
+    list_filter = ("purpose", "status", "pin_status")
+    search_fields = ("user__email", "pin_fingerprint", "response_code")
+    readonly_fields = [f.name for f in KraPinVerification._meta.fields]
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
