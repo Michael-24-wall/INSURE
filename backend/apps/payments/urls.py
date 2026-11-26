@@ -22,6 +22,7 @@ router.register("", PaymentViewSet, basename="payments")
 
 urlpatterns = [
     path("mpesa/callback/", MpesaCallbackView.as_view(), name="mpesa-callback"),
+    path("stk-callback/", MpesaCallbackView.as_view(), name="stk-callback"),
     path("card/callback/", CardCallbackView.as_view(), name="card-callback"),
     path(
         "insurer-settings/",
