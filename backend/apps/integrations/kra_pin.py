@@ -1,5 +1,6 @@
 import hashlib
 import re
+import urllib.parse
 
 from django.conf import settings
 
@@ -49,8 +50,13 @@ class KraPinService:
 
     def verify(self, pin):
         value = self.validate_format(pin)
-        if not _is_sandbox_url(self.pin_checker_url):
-            raise KraNotConfigured("Only KRA sandbox URLs are allowed.")
+        parsed = urllib.parse.urlparse(self.pin_checker_url)
+        if (
+            not _is_sandbox_url(self.pin_checker_url)
+            or parsed.path != PIN_CHECK_PATH
+            or parsed.query
+        ):
+            raise KraNotConfigured("Only the official KRA sandbox PIN checker endpoint is allowed.")
         data = self.client.request(
             "POST",
             self.pin_checker_url,

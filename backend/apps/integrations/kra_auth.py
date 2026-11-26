@@ -80,7 +80,20 @@ def _request_json(url, method, payload, headers, timeout, max_retries):
             parsed = _parse_json(exc.read().decode("utf-8", "ignore"))
             if exc.code in (401, 403) or str((parsed or {}).get("errorCode") or "") == "401":
                 raise KraAuthenticationError("KRA authentication failed.") from None
-            if parsed is not None and any(key in parsed for key in ("ResponseCode", "Status", "Message")):
+            if parsed is not None and any(
+                key in parsed
+                for key in (
+                    "ResponseCode",
+                    "Status",
+                    "Message",
+                    "ErrorCode",
+                    "errorCode",
+                    "ErrorMessage",
+                    "errorMessage",
+                    "RequestId",
+                    "requestId",
+                )
+            ):
                 return parsed
             if exc.code >= 500 or exc.code == 429:
                 last_error = KraUnavailable("KRA service is temporarily unavailable.")

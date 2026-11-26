@@ -17,10 +17,13 @@ from apps.organizations.models import Organization
 from .adapters import safe_test
 from .kra_auth import KraAuthenticationError, KraAuthService, KraInvalidResponse, KraNotConfigured, KraUnavailable
 from .kra_pin import KraPinFormatError, KraPinService
-from .models import Integration, IntegrationLog, KraPinVerification, WebhookEvent
+from .kra_pin_by_id import KraByIdFormatError, KraPinByIdService
+from .models import Integration, IntegrationLog, KraPinByIdLookup, KraPinVerification, WebhookEvent
 from .serializers import (
     IntegrationLogSerializer,
     IntegrationSerializer,
+    KraPinByIdLookupResultSerializer,
+    KraPinByIdLookupSerializer,
     KraPinVerificationResultSerializer,
     KraPinVerifySerializer,
     WebhookEventSerializer,
@@ -217,6 +220,89 @@ class KraPinVerifyView(APIView):
                 "response_code": record.response_code,
                 "purpose": purpose,
                 "pin_fingerprint": fingerprint,
+            },
+        )
+        return record
+
+
+class KraPinByIdLookupView(APIView):
+    permission_classes = [IsAuthenticated, IsCustomer]
+    throttle_classes = [KraThrottle]
+
+    def post(self, request):
+        serializer = KraPinByIdLookupSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        taxpayer_type = serializer.validated_data["taxpayer_type"]
+        taxpayer_id = serializer.validated_data["taxpayer_id"]
+        purpose = serializer.validated_data["purpose"]
+        consent = serializer.validated_data["consent"]
+        service = KraPinByIdService()
+        fingerprint = service.identity_fingerprint(taxpayer_type, taxpayer_id)
+        lock_key = f"gavaconnect:lookup-by-id:{request.user.pk}:{fingerprint}"
+        lock_timeout = max(5, int(getattr(settings, "GAVACONNECT_VERIFY_LOCK_TIMEOUT_SECONDS", 30)))
+        if not cache.add(lock_key, "1", lock_timeout):
+            return Response(
+                {"detail": "A lookup for this identity is already in progress."},
+                status=status.HTTP_409_CONFLICT,
+            )
+
+        try:
+            result = service.lookup(taxpayer_type, taxpayer_id)
+            record = self._record(request, fingerprint, purpose, consent, result)
+            payload = KraPinByIdLookupResultSerializer(result).data
+            payload["verification_id"] = str(record.pk)
+            return Response(payload)
+        except KraByIdFormatError as exc:
+            self._record(request, fingerprint, purpose, consent, {"status": "error", "response_code": ""})
+            return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+        except KraNotConfigured:
+            self._record(request, fingerprint, purpose, consent, {"status": "unavailable", "response_code": ""})
+            return Response(
+                {"detail": "KRA PIN lookup by ID is not configured."},
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
+        except KraAuthenticationError:
+            self._record(request, fingerprint, purpose, consent, {"status": "error", "response_code": ""})
+            return Response(
+                {"detail": "KRA authentication failed."},
+                status=status.HTTP_502_BAD_GATEWAY,
+            )
+        except KraUnavailable:
+            self._record(request, fingerprint, purpose, consent, {"status": "unavailable", "response_code": ""})
+            return Response(
+                {"detail": "KRA service is temporarily unavailable."},
+                status=status.HTTP_504_GATEWAY_TIMEOUT,
+            )
+        except KraInvalidResponse:
+            self._record(request, fingerprint, purpose, consent, {"status": "error", "response_code": ""})
+            return Response(
+                {"detail": "KRA returned an unexpected response."},
+                status=status.HTTP_502_BAD_GATEWAY,
+            )
+        finally:
+            cache.delete(lock_key)
+
+    def _record(self, request, fingerprint, purpose, consent, result):
+        record = KraPinByIdLookup.objects.create(
+            user=request.user,
+            purpose=purpose,
+            consent=consent,
+            identity_fingerprint=fingerprint,
+            status=result.get("status", "error"),
+            response_code=result.get("response_code", ""),
+            taxpayer_type=result.get("taxpayer_type", ""),
+            request_id=result.get("request_id", ""),
+        )
+        log_action(
+            request.user,
+            "kra.pin_lookup_by_id",
+            record,
+            changes={
+                "status": record.status,
+                "response_code": record.response_code,
+                "purpose": purpose,
+                "consent": consent,
+                "identity_fingerprint": fingerprint,
             },
         )
         return record

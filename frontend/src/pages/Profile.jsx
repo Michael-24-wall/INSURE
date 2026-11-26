@@ -30,6 +30,11 @@ export default function Profile() {
   const [kraPurpose, setKraPurpose] = useState("kyc");
   const [kraConsent, setKraConsent] = useState(false);
   const [kraResult, setKraResult] = useState(null);
+  const [kraByIdType, setKraByIdType] = useState("KE");
+  const [kraById, setKraById] = useState("");
+  const [kraByIdPurpose, setKraByIdPurpose] = useState("kyc");
+  const [kraByIdConsent, setKraByIdConsent] = useState(false);
+  const [kraByIdResult, setKraByIdResult] = useState(null);
 
   const query = useQuery({
     queryKey: ["profile"],
@@ -98,6 +103,25 @@ export default function Profile() {
     onError: (err) => {
       setKraResult({ status: "error", message: getErrorMessage(err) });
       setKraPin("");
+    },
+  });
+
+  const lookupKraPinById = useMutation({
+    mutationFn: async () => (await api.post("/integrations/kra/lookup-pin-by-id/", {
+      taxpayer_type: kraByIdType,
+      taxpayer_id: kraById.trim(),
+      purpose: kraByIdPurpose,
+      consent: kraByIdConsent,
+    })).data,
+    onSuccess: (data) => {
+      setKraByIdResult(data);
+      setKraById("");
+      setKraByIdConsent(false);
+      toast.push("KRA PIN lookup by ID completed.", "success");
+    },
+    onError: (err) => {
+      setKraByIdResult({ status: "error", message: getErrorMessage(err) });
+      setKraById("");
     },
   });
 
@@ -281,6 +305,7 @@ export default function Profile() {
                 <label className="flex items-start gap-2 text-xs text-ink-600">
                   <input
                     type="checkbox"
+                    aria-label="Consent to KRA PIN check"
                     className="mt-0.5 h-4 w-4 rounded border-ink-300 text-brand-600"
                     checked={kraConsent}
                     onChange={(event) => setKraConsent(event.target.checked)}
@@ -305,6 +330,76 @@ export default function Profile() {
                   disabled={!kraConsent || kraPin.trim().length !== 11}
                 >
                   Verify PIN
+                </Button>
+              </div>
+            </div>
+          )}
+
+          {me.role === "customer" && (
+            <div className="surface p-5">
+              <div className="flex items-center gap-2">
+                <ShieldCheck className="h-4 w-4 text-brand-600" />
+                <h2 className="font-display text-base font-bold text-ink-950">KRA PIN lookup by ID</h2>
+              </div>
+              <p className="mt-1 text-xs text-ink-400">Look up your taxpayer PIN using the identification details registered with KRA.</p>
+              <div className="mt-4 space-y-3">
+                <Select
+                  label="Taxpayer type"
+                  value={kraByIdType}
+                  onChange={(event) => setKraByIdType(event.target.value)}
+                  options={[
+                    { value: "KE", label: "KE — Kenyan resident" },
+                    { value: "NKE", label: "NKE — Non-Kenyan resident" },
+                    { value: "NKENR", label: "NKENR — Non-Kenyan non-resident" },
+                    { value: "COMP", label: "COMP — Company / non-individual" },
+                  ]}
+                />
+                <Input
+                  label="Taxpayer ID"
+                  value={kraById}
+                  onChange={(event) => setKraById(event.target.value)}
+                  placeholder="41789723"
+                  hint="Use the identification number registered with KRA."
+                />
+                <Select
+                  label="Lawful purpose"
+                  value={kraByIdPurpose}
+                  onChange={(event) => setKraByIdPurpose(event.target.value)}
+                  options={[
+                    { value: "kyc", label: "KYC" },
+                    { value: "policy_application", label: "Policy application" },
+                    { value: "claims", label: "Claims" },
+                    { value: "onboarding", label: "Onboarding" },
+                  ]}
+                />
+                <label className="flex items-start gap-2 text-xs text-ink-600">
+                  <input
+                    type="checkbox"
+                    aria-label="Consent to KRA PIN lookup by ID"
+                    className="mt-0.5 h-4 w-4 rounded border-ink-300 text-brand-600"
+                    checked={kraByIdConsent}
+                    onChange={(event) => setKraByIdConsent(event.target.checked)}
+                  />
+                  I consent to INSURECONNECT looking up this taxpayer PIN with KRA for the selected purpose.
+                </label>
+                {kraByIdResult && (
+                  <Alert tone={kraByIdResult.status === "verified" ? "success" : "error"} title={kraByIdResult.message}>
+                    {kraByIdResult.status === "verified" ? (
+                      <>
+                        <span>{kraByIdResult.taxpayer_pin || "Taxpayer PIN unavailable"}</span>
+                        <span className="block text-xs opacity-80">{kraByIdResult.taxpayer_name || "Taxpayer name unavailable"}</span>
+                      </>
+                    ) : (
+                      <span>Status: {kraByIdResult.status}</span>
+                    )}
+                  </Alert>
+                )}
+                <Button
+                  onClick={() => lookupKraPinById.mutate()}
+                  loading={lookupKraPinById.isPending}
+                  disabled={!kraByIdConsent || !kraById.trim()}
+                >
+                  Look up PIN
                 </Button>
               </div>
             </div>

@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import Integration, IntegrationLog, KraPinVerification, WebhookEvent
+from .models import Integration, IntegrationLog, KraPinByIdLookup, KraPinVerification, WebhookEvent
 
 
 @admin.register(Integration)
@@ -31,6 +31,20 @@ class KraPinVerificationAdmin(admin.ModelAdmin):
     list_filter = ("purpose", "status", "pin_status")
     search_fields = ("user__email", "pin_fingerprint", "response_code")
     readonly_fields = [f.name for f in KraPinVerification._meta.fields]
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(KraPinByIdLookup)
+class KraPinByIdLookupAdmin(admin.ModelAdmin):
+    list_display = ("created_at", "user", "purpose", "status", "response_code", "taxpayer_type")
+    list_filter = ("purpose", "status", "taxpayer_type")
+    search_fields = ("user__email", "identity_fingerprint", "response_code")
+    readonly_fields = [f.name for f in KraPinByIdLookup._meta.fields]
 
     def has_add_permission(self, request):
         return False

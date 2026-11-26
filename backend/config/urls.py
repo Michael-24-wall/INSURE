@@ -5,7 +5,7 @@ from django.http import JsonResponse
 from django.urls import include, path
 from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
 
-from apps.integrations.views import KraPinVerifyView, KraTestAuthView
+from apps.integrations.views import KraPinByIdLookupView, KraPinVerifyView, KraTestAuthView
 
 
 def health(_request):
@@ -17,6 +17,7 @@ urlpatterns = [
     path("health/", health, name="health"),
     path("api/integrations/kra/test-auth/", KraTestAuthView.as_view(), name="kra-test-auth-root"),
     path("api/integrations/kra/verify-pin/", KraPinVerifyView.as_view(), name="kra-verify-pin-root"),
+    path("api/integrations/kra/lookup-pin-by-id/", KraPinByIdLookupView.as_view(), name="kra-lookup-pin-by-id-root"),
     path("api/v1/", include("apps.common.urls")),
     path("api/v1/auth/", include("apps.accounts.urls")),
     path("api/v1/organizations/", include("apps.organizations.urls")),

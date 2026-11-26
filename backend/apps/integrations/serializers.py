@@ -99,3 +99,41 @@ class KraPinVerificationResultSerializer(serializers.Serializer):
     taxpayer_name = serializers.CharField()
     taxpayer_type = serializers.CharField()
     transaction_id = serializers.CharField()
+
+
+class KraPinByIdLookupSerializer(serializers.Serializer):
+    taxpayer_type = serializers.CharField(trim_whitespace=True)
+    taxpayer_id = serializers.CharField(trim_whitespace=True)
+    purpose = serializers.ChoiceField(choices=KraPinVerifySerializer.PURPOSE_CHOICES)
+    consent = serializers.BooleanField()
+
+    def validate_taxpayer_type(self, value):
+        from .kra_pin_by_id import KraByIdFormatError, KraPinByIdService
+
+        try:
+            return KraPinByIdService().validate_taxpayer_type(value)
+        except KraByIdFormatError as exc:
+            raise serializers.ValidationError(str(exc)) from None
+
+    def validate_taxpayer_id(self, value):
+        from .kra_pin_by_id import KraByIdFormatError, KraPinByIdService
+
+        try:
+            return KraPinByIdService().validate_taxpayer_id(value)
+        except KraByIdFormatError as exc:
+            raise serializers.ValidationError(str(exc)) from None
+
+    def validate_consent(self, value):
+        if not value:
+            raise serializers.ValidationError("Consent is required before looking up taxpayer information.")
+        return value
+
+
+class KraPinByIdLookupResultSerializer(serializers.Serializer):
+    status = serializers.CharField()
+    response_code = serializers.CharField()
+    message = serializers.CharField()
+    taxpayer_pin = serializers.CharField()
+    taxpayer_name = serializers.CharField()
+    taxpayer_type = serializers.CharField()
+    request_id = serializers.CharField()

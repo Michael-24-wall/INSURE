@@ -75,11 +75,15 @@ class Command(BaseCommand):
 
         from apps.integrations.kra_auth import KraAuthService
         from apps.integrations.kra_pin import PIN_CHECK_PATH
+        from apps.integrations.kra_pin_by_id import PIN_BY_ID_PATH
 
         kra_missing = KraAuthService().configuration_missing()
         pin_url = str(getattr(settings, "GAVACONNECT_PIN_CHECKER_URL", "") or "")
         if pin_url != f"https://sbx.kra.go.ke{PIN_CHECK_PATH}":
             kra_missing.append("GAVACONNECT_PIN_CHECKER_URL")
+        by_id_url = str(getattr(settings, "GAVACONNECT_PIN_BY_ID_URL", "") or "")
+        if by_id_url != f"https://sbx.kra.go.ke{PIN_BY_ID_PATH}":
+            kra_missing.append("GAVACONNECT_PIN_BY_ID_URL")
 
         return {
             "mpesa": {

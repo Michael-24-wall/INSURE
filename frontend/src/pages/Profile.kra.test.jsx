@@ -60,7 +60,14 @@ describe("Profile KRA PIN verification", () => {
     vi.mocked(useAuth).mockReturnValue({ user: customer, setUser: vi.fn(), logout: vi.fn() });
     vi.mocked(useQuery).mockReturnValue({ isLoading: false, isError: false, data: customer });
     vi.mocked(useMutation).mockImplementation((config) => ({
-      mutate: () => config.mutationFn(),
+      mutate: async (...args) => {
+        try {
+          const data = await config.mutationFn(...args);
+          await config.onSuccess?.(data, ...args);
+        } catch (error) {
+          await config.onError?.(error, ...args);
+        }
+      },
       isPending: false,
     }));
     api.get.mockResolvedValue({ data: customer });
@@ -83,7 +90,7 @@ describe("Profile KRA PIN verification", () => {
     render(<Profile />);
 
     fireEvent.change(screen.getByLabelText("KRA PIN"), { target: { value: "P318295670X" } });
-    fireEvent.click(screen.getByRole("checkbox"));
+    fireEvent.click(screen.getByLabelText("Consent to KRA PIN check"));
     fireEvent.click(screen.getByRole("button", { name: "Verify PIN" }));
 
     await waitFor(() =>
