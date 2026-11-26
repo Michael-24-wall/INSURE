@@ -26,7 +26,13 @@ from .serializers import (
     KraPinByIdLookupSerializer,
     KraPinVerificationResultSerializer,
     KraPinVerifySerializer,
+    KraVerifyIdentitySerializer,
     WebhookEventSerializer,
+)
+from .services import (
+    kra_identity_response,
+    record_kra_identity_verification,
+    verify_kra_identity,
 )
 
 
@@ -163,6 +169,18 @@ class KraPinVerifyView(APIView):
                 {"detail": "A verification for this PIN is already in progress."},
                 status=status.HTTP_409_CONFLICT,
             )
+
+        log_action(
+            request.user,
+            "kra.pin_check_consented",
+            entity_type="KraPinVerification",
+            entity_id="pending",
+            changes={
+                "purpose": purpose,
+                "consent": True,
+                "pin_fingerprint": fingerprint,
+            },
+        )
 
         try:
             result = service.verify(pin)
@@ -306,3 +324,23 @@ class KraPinByIdLookupView(APIView):
             },
         )
         return record
+
+
+class KraVerifyIdentityView(APIView):
+    permission_classes = [IsAuthenticated]
+    throttle_classes = [KraThrottle]
+
+    def post(self, request):
+        serializer = KraVerifyIdentitySerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        result = verify_kra_identity(
+            kra_pin=serializer.validated_data.get("kra_pin"),
+            national_id=serializer.validated_data.get("national_id"),
+            taxpayer_type=serializer.validated_data.get("taxpayer_type"),
+        )
+        record_kra_identity_verification(
+            request.user,
+            result,
+            purpose="post_registration",
+        )
+        return Response(kra_identity_response(result), status=status.HTTP_200_OK)

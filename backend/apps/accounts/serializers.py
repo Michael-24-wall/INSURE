@@ -1,3 +1,5 @@
+import re
+
 from django.contrib.auth.password_validation import validate_password
 from django.db import transaction
 from django.utils import timezone
@@ -110,7 +112,45 @@ class MeSerializer(serializers.ModelSerializer):
         return rows
 
 
-class CustomerRegisterSerializer(serializers.Serializer):
+class KraRegistrationFieldsMixin(serializers.Serializer):
+    KRA_FIELDS = ("kra_pin", "national_id", "taxpayer_type")
+    KRA_TAXPAYER_TYPES = (
+        ("Individual", "Individual"),
+        ("Business", "Business"),
+        ("Non-Individual", "Non-Individual"),
+    )
+    kra_pin = serializers.CharField(max_length=20, required=False, allow_blank=True, trim_whitespace=True)
+    national_id = serializers.CharField(max_length=100, required=False, allow_blank=True, trim_whitespace=True)
+    taxpayer_type = serializers.ChoiceField(choices=KRA_TAXPAYER_TYPES, required=False, allow_blank=True)
+
+    def validate_kra_pin(self, value):
+        cleaned = str(value or "").strip().upper()
+        if cleaned and not re.fullmatch(r"[A-Z0-9]{11}", cleaned):
+            raise serializers.ValidationError("KRA PIN must be 11 letters or digits.")
+        return cleaned
+
+    def validate_national_id(self, value):
+        return str(value or "").strip()
+
+    def validate(self, attrs):
+        attrs = super().validate(attrs) if hasattr(super(), "validate") else attrs
+        national_id = attrs.get("national_id")
+        taxpayer_type = attrs.get("taxpayer_type")
+        if bool(national_id) != bool(taxpayer_type):
+            raise serializers.ValidationError(
+                "national_id and taxpayer_type must be provided together."
+            )
+        return attrs
+
+    def user_fields_without_kra(self, validated_data):
+        return {
+            key: value
+            for key, value in validated_data.items()
+            if key not in self.KRA_FIELDS and key != "password"
+        }
+
+
+class CustomerRegisterSerializer(KraRegistrationFieldsMixin, serializers.Serializer):
     email = serializers.EmailField()
     password = serializers.CharField(write_only=True)
     first_name = serializers.CharField(max_length=150)
@@ -129,7 +169,11 @@ class CustomerRegisterSerializer(serializers.Serializer):
     @transaction.atomic
     def create(self, validated_data):
         password = validated_data.pop("password")
-        user = User.objects.create_user(password=password, role=User.Role.CUSTOMER, **validated_data)
+        user = User.objects.create_user(
+            password=password,
+            role=User.Role.CUSTOMER,
+            **self.user_fields_without_kra(validated_data),
+        )
         CustomerProfile.objects.create(user=user)
         token = EmailVerificationToken.objects.create(
             user=user, expires_at=timezone.now() + timezone.timedelta(days=3)
@@ -137,7 +181,7 @@ class CustomerRegisterSerializer(serializers.Serializer):
         return user, token
 
 
-class ProviderRegisterSerializer(serializers.Serializer):
+class ProviderRegisterSerializer(KraRegistrationFieldsMixin, serializers.Serializer):
     email = serializers.EmailField()
     password = serializers.CharField(write_only=True)
     first_name = serializers.CharField(max_length=150)
@@ -183,7 +227,11 @@ class ProviderRegisterSerializer(serializers.Serializer):
         country = validated_data.pop("country", "") or "Kenya"
         county = validated_data.pop("county", "")
         position = validated_data.pop("position", "")
-        user = User.objects.create_user(password=password, role=User.Role.PROVIDER_ADMIN, **validated_data)
+        user = User.objects.create_user(
+            password=password,
+            role=User.Role.PROVIDER_ADMIN,
+            **self.user_fields_without_kra(validated_data),
+        )
         org = Organization.objects.create(
             name=org_name,
             trading_name=trading_name,
@@ -228,7 +276,7 @@ class ProviderRegisterSerializer(serializers.Serializer):
         return user, org, token
 
 
-class DealerRegisterSerializer(serializers.Serializer):
+class DealerRegisterSerializer(KraRegistrationFieldsMixin, serializers.Serializer):
     email = serializers.EmailField()
     password = serializers.CharField(write_only=True)
     first_name = serializers.CharField(max_length=150)
@@ -277,7 +325,11 @@ class DealerRegisterSerializer(serializers.Serializer):
         description = validated_data.pop("description", "")
         reg_no = validated_data.pop("registration_number", "")
 
-        user = User.objects.create_user(password=password, role=User.Role.DEALER_ADMIN, **validated_data)
+        user = User.objects.create_user(
+            password=password,
+            role=User.Role.DEALER_ADMIN,
+            **self.user_fields_without_kra(validated_data),
+        )
         org = Organization.objects.create(
             name=org_name,
             trading_name=trading_name,
@@ -303,7 +355,7 @@ class DealerRegisterSerializer(serializers.Serializer):
         return user, org, token
 
 
-class BrokerRegisterSerializer(serializers.Serializer):
+class BrokerRegisterSerializer(KraRegistrationFieldsMixin, serializers.Serializer):
     email = serializers.EmailField()
     password = serializers.CharField(write_only=True)
     first_name = serializers.CharField(max_length=150)
@@ -332,6 +384,7 @@ class BrokerRegisterSerializer(serializers.Serializer):
         return value
 
     def validate(self, attrs):
+        attrs = super().validate(attrs)
         if attrs.get("broker_type") == "agency" and not attrs.get("organization_name"):
             raise serializers.ValidationError({"organization_name": "Brokerage name is required for agency accounts."})
         org_name = attrs.get("organization_name")

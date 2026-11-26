@@ -22,6 +22,7 @@ from rest_framework.views import APIView
 
 from apps.common.models import is_platform_admin
 from apps.customer_attribution.models import REFERRAL_CONSENT_TEXT, REFERRAL_CONSENT_VERSION
+from apps.integrations.services import registration_kra_summary
 from apps.customer_attribution.services import (
     GENERIC_REFERRAL_ERROR,
     create_customer_referral,
@@ -116,11 +117,14 @@ def _auth_response(user):
     }
 
 
-def _register_response(user, verification_token, referral_summary=None, referral_warning=None):
+def _register_response(user, verification_token, referral_summary=None, referral_warning=None, kra_verification=None):
     body = {
         "user": UserPublicSerializer(user).data,
         "message": "Account created. Verify your email to activate all features.",
+        "kra_verified": False,
     }
+    if kra_verification:
+        body.update(kra_verification)
     if referral_summary:
         body["referral"] = referral_summary
     if referral_warning:
@@ -141,6 +145,7 @@ class CustomerRegisterView(APIView):
         serializer = CustomerRegisterSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         user, vt = serializer.save()
+        kra_verification = registration_kra_summary(user, serializer.validated_data)
 
         raw_code = str(request.data.get("referral_code") or request.data.get("ref") or "").strip()
         insurer = request.data.get("insurer") or None
@@ -187,7 +192,7 @@ class CustomerRegisterView(APIView):
         notify(user, "Welcome to AutoInsure Connect", "Your customer account has been created.", "account")
         transaction.on_commit(lambda: safe_enqueue(send_verification_email, user.id, str(vt.token)))
         return Response(
-            _register_response(user, vt, referral_summary, referral_warning),
+            _register_response(user, vt, referral_summary, referral_warning, kra_verification),
             status=status.HTTP_201_CREATED,
         )
 
@@ -201,6 +206,7 @@ class ProviderRegisterView(APIView):
         serializer = ProviderRegisterSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         user, org, vt = serializer.save()
+        kra_verification = registration_kra_summary(user, serializer.validated_data)
         notify(
             user,
             "Provider organization submitted",
@@ -208,7 +214,7 @@ class ProviderRegisterView(APIView):
             "organization",
         )
         transaction.on_commit(lambda: safe_enqueue(send_verification_email, user.id, str(vt.token)))
-        body = _register_response(user, vt)
+        body = _register_response(user, vt, kra_verification=kra_verification)
         body["organization"] = {"id": str(org.id), "name": org.name, "status": org.status}
         return Response(body, status=status.HTTP_201_CREATED)
 
@@ -222,6 +228,7 @@ class DealerRegisterView(APIView):
         serializer = DealerRegisterSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         user, org, vt = serializer.save()
+        kra_verification = registration_kra_summary(user, serializer.validated_data)
         notify(
             user,
             "Dealership submitted for verification",
@@ -229,7 +236,7 @@ class DealerRegisterView(APIView):
             "organization",
         )
         transaction.on_commit(lambda: safe_enqueue(send_verification_email, user.id, str(vt.token)))
-        body = _register_response(user, vt)
+        body = _register_response(user, vt, kra_verification=kra_verification)
         body["organization"] = {"id": str(org.id), "name": org.name, "type": org.organization_type, "status": org.status}
         return Response(body, status=status.HTTP_201_CREATED)
 
@@ -243,6 +250,7 @@ class BrokerRegisterView(APIView):
         serializer = BrokerRegisterSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         user, profile, vt = serializer.save()
+        kra_verification = registration_kra_summary(user, serializer.validated_data)
         notify(
             user,
             "Broker account submitted",
@@ -251,7 +259,7 @@ class BrokerRegisterView(APIView):
             "/broker",
         )
         transaction.on_commit(lambda: safe_enqueue(send_verification_email, user.id, str(vt.token)))
-        body = _register_response(user, vt)
+        body = _register_response(user, vt, kra_verification=kra_verification)
         body["broker_profile"] = {
             "id": str(profile.id),
             "broker_number": profile.broker_number,

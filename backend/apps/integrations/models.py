@@ -106,6 +106,7 @@ class WebhookEvent(models.Model):
 
 class KraPinVerification(TimeStampedModel):
     class Status(models.TextChoices):
+        UNVERIFIED = "unverified", "Unverified"
         VERIFIED = "verified", "Verified"
         INVALID = "invalid", "Invalid"
         SUSPENDED = "suspended", "Suspended"
@@ -118,6 +119,13 @@ class KraPinVerification(TimeStampedModel):
     purpose = models.CharField(max_length=40)
     pin_fingerprint = models.CharField(max_length=64, db_index=True)
     status = models.CharField(max_length=20, choices=Status.choices, db_index=True)
+    verified = models.BooleanField(default=False, db_index=True)
+    verified_at = models.DateTimeField(null=True, blank=True)
+    kra_pin = models.CharField(max_length=20, blank=True)
+    name = models.CharField(max_length=255, blank=True)
+    source = models.CharField(max_length=20, blank=True)
+    raw_shape = models.CharField(max_length=20, blank=True)
+    reason = models.CharField(max_length=120, blank=True)
     response_code = models.CharField(max_length=20, blank=True)
     pin_status = models.CharField(max_length=20, blank=True)
     taxpayer_type = models.CharField(max_length=100, blank=True)

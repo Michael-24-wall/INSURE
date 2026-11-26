@@ -2,6 +2,7 @@ from rest_framework import serializers
 
 from .adapters import outbound_url_error
 from .models import Integration, IntegrationLog, WebhookEvent
+from .services import TAXPAYER_TYPE_CHOICES, normalize_kra_pin
 
 
 class IntegrationSerializer(serializers.ModelSerializer):
@@ -137,3 +138,30 @@ class KraPinByIdLookupResultSerializer(serializers.Serializer):
     taxpayer_name = serializers.CharField()
     taxpayer_type = serializers.CharField()
     request_id = serializers.CharField()
+
+
+class KraVerifyIdentitySerializer(serializers.Serializer):
+    kra_pin = serializers.CharField(max_length=20, required=False, allow_blank=True, trim_whitespace=True)
+    national_id = serializers.CharField(max_length=100, required=False, allow_blank=True, trim_whitespace=True)
+    taxpayer_type = serializers.ChoiceField(choices=TAXPAYER_TYPE_CHOICES, required=False, allow_blank=True)
+
+    def validate_kra_pin(self, value):
+        try:
+            return normalize_kra_pin(value)
+        except ValueError as exc:
+            raise serializers.ValidationError(str(exc)) from None
+
+    def validate_national_id(self, value):
+        return str(value or "").strip()
+
+    def validate(self, attrs):
+        kra_pin = attrs.get("kra_pin")
+        national_id = attrs.get("national_id")
+        taxpayer_type = attrs.get("taxpayer_type")
+        if not kra_pin and not national_id and not taxpayer_type:
+            raise serializers.ValidationError("kra_pin or national_id with taxpayer_type is required.")
+        if bool(national_id) != bool(taxpayer_type):
+            raise serializers.ValidationError(
+                "national_id and taxpayer_type must be provided together."
+            )
+        return attrs
