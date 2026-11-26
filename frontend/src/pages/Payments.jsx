@@ -23,6 +23,7 @@ export default function Payments() {
   const [error, setError] = useState("");
   const [verifyForm, setVerifyForm] = useState({ provider_reference: "", notes: "" });
   const [refundForm, setRefundForm] = useState({ amount: "", reason: "" });
+  const [refundKey, setRefundKey] = useState("");
   const [receipt, setReceipt] = useState(null);
 
   const query = useQuery({
@@ -57,10 +58,21 @@ export default function Payments() {
   });
 
   const refund = useMutation({
-    mutationFn: async () => (await api.post(`/payments/${selected.id}/refund/`, { amount: Number(refundForm.amount), reason: refundForm.reason })).data,
+    mutationFn: async () => (await api.post(`/payments/${selected.id}/refund/`, { amount: Number(refundForm.amount), reason: refundForm.reason }, { headers: { "Idempotency-Key": refundKey } })).data,
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["payments"] });
       toast.push("Refund recorded.", "success");
+      setModal(null);
+      setSelected(null);
+    },
+    onError: (err) => setError(getErrorMessage(err)),
+  });
+
+  const accept = useMutation({
+    mutationFn: async () => (await api.post(`/payments/${selected.id}/insurer-accept/`, { evidence: { accepted_in_ui: true } })).data,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["payments"] });
+      toast.push("Payment accepted for issuance.", "success");
       setModal(null);
       setSelected(null);
     },
@@ -84,6 +96,7 @@ export default function Payments() {
     setError("");
     setVerifyForm({ provider_reference: payment.provider_reference || "", notes: "" });
     setRefundForm({ amount: payment.amount, reason: "" });
+    setRefundKey(crypto.randomUUID?.() || `${payment.id}-${Date.now()}`);
   }
 
   return (
@@ -125,14 +138,15 @@ export default function Payments() {
           { header: "Purpose", cell: (row) => <div><p className="text-xs font-semibold capitalize text-ink-800">{row.purpose?.replace(/_/g, " ")}</p><p className="mt-0.5 text-[10px] text-ink-400">{row.application_number || row.policy_number || row.claim_number || "—"}</p></div> },
           { header: "Payer", cell: (row) => <span className="text-xs text-ink-600">{row.user_name || row.user_email}</span> },
           { header: "Amount", cell: (row) => <span className="text-xs font-bold text-ink-900">{formatCurrency(row.amount)}</span> },
-          { header: "Method", cell: (row) => <span className="text-xs capitalize text-ink-600">{row.method}</span> },
-          { header: "Status", cell: (row) => <StatusBadge status={row.status} /> },
+          { header: "Method", cell: (row) => <div><p className="text-xs capitalize text-ink-600">{row.method}</p><p className="mt-0.5 text-[10px] text-ink-400">{row.direct_to_insurer ? "Direct to insurer" : "Platform recorded"}</p></div> },
+          { header: "Status", cell: (row) => <div><StatusBadge status={row.status} />{row.confirmation_source && <p className="mt-0.5 text-[10px] text-ink-400">{titleize(row.confirmation_source)}</p>}</div> },
           {
             header: "",
             className: "text-right",
             cell: (row) => (
               <div className="flex justify-end gap-2">
                 {isProvider && row.can_verify && <Button size="sm" variant="secondary" onClick={() => openModal(row, "verify")}>Verify</Button>}
+                {isProvider && row.direct_to_insurer && row.status === "succeeded" && row.confirmation_source !== "insurer_acceptance" && <Button size="sm" variant="lime" onClick={() => openModal(row, "accept")}>Accept</Button>}
                 {row.status === "succeeded" && <button onClick={() => showReceipt(row)} className="inline-flex items-center gap-1 text-xs font-bold text-brand-700 hover:underline">Receipt <ArrowRight className="h-3 w-3" /></button>}
               </div>
             ),
@@ -158,6 +172,24 @@ export default function Payments() {
           <Input label="Provider / transaction reference" required value={verifyForm.provider_reference} onChange={(event) => setVerifyForm((current) => ({ ...current, provider_reference: event.target.value }))} placeholder="M-Pesa receipt or bank transaction ref" />
           <Textarea label="Verification notes" value={verifyForm.notes} onChange={(event) => setVerifyForm((current) => ({ ...current, notes: event.target.value }))} placeholder="Where and when the funds were confirmed" />
           <Alert tone="warning">This action marks the payment successful and can trigger policy issuance. Do not use it without confirmed funds.</Alert>
+        </div>
+      </Modal>
+
+      <Modal
+        open={modal === "accept"}
+        onClose={() => setModal(null)}
+        title="Accept payment for issuance"
+        description="Confirm the insurer-owned destination and provider evidence before this payment can support policy issuance."
+        footer={<><Button variant="secondary" onClick={() => setModal(null)}>Cancel</Button><Button onClick={() => accept.mutate()} loading={accept.isPending} icon={CheckCircle2}>Accept payment</Button></>}
+      >
+        <div className="space-y-4">
+          {error && <Alert>{error}</Alert>}
+          <div className="rounded-xl bg-ink-50 p-4">
+            <p className="text-xs font-bold text-ink-900">{selected?.reference} · {formatCurrency(selected?.amount)}</p>
+            <p className="mt-1 text-[11px] text-ink-500">{selected?.user_name} · {titleize(selected?.method)} · {selected?.currency}</p>
+            {selected?.destination_snapshot && <p className="mt-2 text-[11px] text-ink-500">{JSON.stringify(selected.destination_snapshot)}</p>}
+          </div>
+          <Alert tone="warning">Acceptance records insurer confirmation only. It does not change accounting records.</Alert>
         </div>
       </Modal>
 
@@ -196,6 +228,8 @@ export default function Payments() {
               <DetailItem label="Paid at">{formatDateTime(receipt.paid_at)}</DetailItem>
               <DetailItem label="Provider reference">{receipt.provider_reference || "—"}</DetailItem>
               <DetailItem label="Currency">{receipt.currency}</DetailItem>
+              <DetailItem label="Confirmation">{titleize(receipt.verification_evidence?.confirmation_source || "—")}</DetailItem>
+              <DetailItem label="Reconciliation">{receipt.verification_evidence?.reconciliation_reference || "—"}</DetailItem>
             </div>
           </div>
         )}

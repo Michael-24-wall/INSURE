@@ -31,6 +31,7 @@ if "test" in sys.argv:
 
 SECRET_KEY = env("DJANGO_SECRET_KEY", "dev-insecure-change-me-in-production")
 DEBUG = env_bool("DJANGO_DEBUG", True)
+TRUSTED_PROXY_CIDRS = [value.strip() for value in (env("TRUSTED_PROXY_CIDRS") or "").split(",") if value.strip()]
 ALLOWED_HOSTS = [h.strip() for h in env("DJANGO_ALLOWED_HOSTS", "*").split(",") if h.strip()]
 
 # Fail fast rather than run insecurely in production. These guards only fire

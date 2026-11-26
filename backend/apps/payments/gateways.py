@@ -31,14 +31,19 @@ class MpesaDarajaClient:
     def __init__(self):
         self.consumer_key = settings.M_PESA_CONSUMER_KEY
         self.consumer_secret = settings.M_PESA_CONSUMER_SECRET
-        self.shortcode = settings.M_PESA_SHORTCODE
         self.passkey = settings.M_PESA_PASSKEY
         self.callback_url = settings.M_PESA_CALLBACK_URL
         self.env = settings.M_PESA_ENV
 
     @property
     def configured(self):
-        return bool(self.consumer_key and self.consumer_secret and self.shortcode and self.passkey)
+        return bool(self.consumer_key and self.consumer_secret and self.passkey)
+
+    def _paybill(self, paybill):
+        code = str(paybill or "").strip()
+        if not code:
+            raise GatewayNotConfigured("M-Pesa paybill is not configured for this insurer.")
+        return code
 
     @property
     def base_url(self):
@@ -57,18 +62,19 @@ class MpesaDarajaClient:
         except (urllib.error.URLError, KeyError, ValueError) as exc:
             raise GatewayError(f"Unable to obtain M-Pesa token: {exc}") from exc
 
-    def stk_push(self, phone, amount, account_reference, description):
+    def stk_push(self, phone, amount, account_reference, description, paybill=""):
+        shortcode = self._paybill(paybill)
         token = self._token()
         timestamp = datetime.now().strftime("%Y%m%d%H%M%S")
-        password = base64.b64encode(f"{self.shortcode}{self.passkey}{timestamp}".encode()).decode()
+        password = base64.b64encode(f"{shortcode}{self.passkey}{timestamp}".encode()).decode()
         payload = {
-            "BusinessShortCode": self.shortcode,
+            "BusinessShortCode": shortcode,
             "Password": password,
             "Timestamp": timestamp,
             "TransactionType": "CustomerPayBillOnline",
             "Amount": int(amount),
             "PartyA": phone,
-            "PartyB": self.shortcode,
+            "PartyB": shortcode,
             "PhoneNumber": phone,
             "CallBackURL": self.callback_url,
             "AccountReference": account_reference[:12],
@@ -88,12 +94,21 @@ class MpesaDarajaClient:
         except urllib.error.URLError as exc:
             raise GatewayError(f"M-Pesa STK push failed: {exc}") from exc
 
-    def query(self, checkout_request_id):
+    def query(self, checkout_request_id, paybill=""):
+        if not paybill:
+            from .models import Payment
+
+            payment = Payment.objects.filter(checkout_request_id=checkout_request_id).select_related("payment_setting").first()
+            if payment:
+                paybill = (payment.destination_snapshot or {}).get("paybill") or (
+                    payment.payment_setting.paybill if payment.payment_setting else ""
+                )
+        shortcode = self._paybill(paybill)
         token = self._token()
         timestamp = datetime.now().strftime("%Y%m%d%H%M%S")
-        password = base64.b64encode(f"{self.shortcode}{self.passkey}{timestamp}".encode()).decode()
+        password = base64.b64encode(f"{shortcode}{self.passkey}{timestamp}".encode()).decode()
         payload = {
-            "BusinessShortCode": self.shortcode,
+            "BusinessShortCode": shortcode,
             "Password": password,
             "Timestamp": timestamp,
             "CheckoutRequestID": checkout_request_id,
@@ -142,9 +157,17 @@ class FlutterwaveCardGateway:
     def _headers(self):
         return {"Authorization": f"Bearer {self.secret_key}", "Content-Type": "application/json"}
 
-    def initiate(self, amount, currency, tx_ref, redirect_url, email, name, phone=""):
+    def initiate(self, amount, currency, tx_ref, redirect_url, email, name, phone="", allowed_hosts=None):
         if not self.configured:
             raise GatewayNotConfigured("Card gateway credentials are not configured.")
+        parsed = urllib.parse.urlparse(redirect_url or "")
+        host = (parsed.hostname or "").lower()
+        if parsed.scheme != "https" or not host:
+            raise GatewayNotConfigured("Card checkout URL must be an HTTPS URL from the verified insurer setting.")
+        if allowed_hosts:
+            allowed = {str(value).lower().lstrip(".") for value in allowed_hosts if value}
+            if host not in allowed and not any(host.endswith(f".{value}") for value in allowed):
+                raise GatewayNotConfigured("Card checkout host is not allowlisted for this insurer.")
         payload = {
             "tx_ref": tx_ref,
             "amount": str(amount),

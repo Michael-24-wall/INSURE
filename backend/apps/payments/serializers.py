@@ -14,8 +14,11 @@ class TransactionSerializer(serializers.ModelSerializer):
 class RefundSerializer(serializers.ModelSerializer):
     class Meta:
         model = Refund
-        fields = ("id", "payment", "amount", "reason", "status", "reference", "processed_by", "completed_at", "created_at")
-        read_only_fields = ("id", "payment", "status", "reference", "processed_by", "completed_at", "created_at")
+        fields = (
+            "id", "payment", "amount", "reason", "status", "reference", "idempotency_key",
+            "processed_by", "completed_at", "created_at",
+        )
+        read_only_fields = fields
 
 
 class PaymentSerializer(serializers.ModelSerializer):
@@ -36,12 +39,15 @@ class PaymentSerializer(serializers.ModelSerializer):
         fields = (
             "id", "reference", "user", "user_email", "user_name", "purpose", "application",
             "application_number", "dynamic_application", "dynamic_application_number",
+            "product", "legacy_product",
             "policy", "policy_number", "claim", "claim_number",
             "inspection", "insurer", "insurer_name", "direct_to_insurer",
             "amount", "currency", "method", "status", "provider",
             "provider_reference", "checkout_request_id", "merchant_reference", "phone",
-            "metadata", "failure_reason", "verified_at", "receipt_number", "transactions",
-            "refunds", "can_verify", "created_at", "updated_at",
+            "idempotency_key", "metadata", "failure_reason", "verified_at", "receipt_number",
+            "destination_snapshot", "provider_evidence", "confirmation_source",
+            "reconciliation_reference", "reconciliation_source", "reconciled_at",
+            "transactions", "refunds", "can_verify", "created_at", "updated_at",
         )
         read_only_fields = fields
 
@@ -63,8 +69,9 @@ class InsurerPaymentSettingSerializer(serializers.ModelSerializer):
         fields = (
             "id", "insurer", "insurer_name", "method", "status", "enabled", "currency",
             "paybill", "bank", "account", "checkout_url", "instructions", "secret_reference",
-            "callback_url_hint", "allowlist_documented", "verified_by", "verified_at",
-            "updated_by", "created_at", "updated_at",
+            "callback_url_hint", "allowlist_documented", "callback_auth_reference",
+            "callback_ip_allowlist", "verified_by", "verified_at", "updated_by",
+            "created_at", "updated_at",
         )
         read_only_fields = (
             "id", "insurer_name", "status", "verified_by", "verified_at", "updated_by",
@@ -78,7 +85,7 @@ class InsurerPaymentSettingSerializer(serializers.ModelSerializer):
         allowed = {
             "insurer", "method", "enabled", "currency", "paybill", "bank", "account",
             "checkout_url", "instructions", "secret_reference", "callback_url_hint",
-            "allowlist_documented",
+            "allowlist_documented", "callback_auth_reference", "callback_ip_allowlist",
         }
         unexpected = set(self.initial_data or {}) - allowed
         if unexpected:

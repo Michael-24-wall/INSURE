@@ -155,8 +155,6 @@ def _kyc_snapshot(customer):
 
 
 def _payment_for_issuance(workflow, premium, currency, actor):
-    if is_platform_admin(actor):
-        return None, _snapshot({"gate": "platform_administrator_bypass", "actor": str(actor.id)})
     payment = (
         Payment.objects.filter(
             dynamic_application=workflow.application,

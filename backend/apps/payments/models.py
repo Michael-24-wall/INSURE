@@ -39,6 +39,8 @@ class InsurerPaymentSetting(TimeStampedModel):
     secret_reference = models.CharField(max_length=120, blank=True)
     callback_url_hint = models.CharField(max_length=255, blank=True)
     allowlist_documented = models.BooleanField(default=False)
+    callback_auth_reference = models.CharField(max_length=255, blank=True)
+    callback_ip_allowlist = models.JSONField(default=list, blank=True)
     verified_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         null=True,
@@ -106,6 +108,20 @@ class Payment(TimeStampedModel):
         on_delete=models.SET_NULL,
         related_name="payments",
     )
+    product = models.ForeignKey(
+        "product_catalog.InsuranceProduct",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="catalog_payments",
+    )
+    legacy_product = models.ForeignKey(
+        "insurance.Product",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="legacy_payments",
+    )
     policy = models.ForeignKey(
         "insurance.Policy", null=True, blank=True, on_delete=models.SET_NULL, related_name="payments"
     )
@@ -131,6 +147,12 @@ class Payment(TimeStampedModel):
     )
     settled_at = models.DateTimeField(null=True, blank=True)
     receipt_number = models.CharField(max_length=40, blank=True, db_index=True)
+    destination_snapshot = models.JSONField(default=dict, blank=True)
+    provider_evidence = models.JSONField(default=dict, blank=True)
+    confirmation_source = models.CharField(max_length=40, blank=True, db_index=True)
+    reconciliation_reference = models.CharField(max_length=120, blank=True)
+    reconciliation_source = models.CharField(max_length=60, blank=True)
+    reconciled_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         ordering = ["-created_at"]
@@ -188,6 +210,7 @@ class Refund(TimeStampedModel):
     reason = models.TextField()
     status = models.CharField(max_length=20, choices=Status.choices, default=Status.REQUESTED)
     reference = models.CharField(max_length=120, blank=True)
+    idempotency_key = models.CharField(max_length=120, unique=True, null=True, blank=True)
     processed_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL)
     completed_at = models.DateTimeField(null=True, blank=True)
 

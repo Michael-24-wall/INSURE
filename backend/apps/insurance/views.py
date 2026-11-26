@@ -1309,15 +1309,14 @@ class ApplicationViewSet(viewsets.ModelViewSet):
         self._provider_action(request, app)
         if app.status != Application.Status.APPROVED:
             raise ValidationError("The application must be approved by the insurer before a policy can be issued.")
-        if not is_platform_admin(request.user):
-            from apps.payments.models import Payment
+        from apps.payments.models import Payment
 
-            paid = Payment.objects.filter(
-                application=app, purpose=Payment.Purpose.PREMIUM, status=Payment.Status.SUCCEEDED,
-                verified_at__isnull=False,
-            ).exists()
-            if not paid:
-                raise ValidationError("A verified premium payment is required before issuing the policy.")
+        paid = Payment.objects.filter(
+            application=app, purpose=Payment.Purpose.PREMIUM, status=Payment.Status.SUCCEEDED,
+            verified_at__isnull=False,
+        ).exists()
+        if not paid:
+            raise ValidationError("A verified premium payment is required before issuing the policy.")
         if settings.KYC_REQUIRED_FOR_POLICY_ISSUANCE:
             from apps.accounts.models import CustomerProfile
 

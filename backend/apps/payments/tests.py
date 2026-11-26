@@ -69,16 +69,31 @@ class PaymentFlowTests(TestCase):
         self.assertTrue(Transaction.objects.filter(payment_id=payment["id"], status="succeeded").exists())
 
     @override_settings(M_PESA_ALLOWED_IPS=["127.0.0.1"])
-    def test_unverified_mpesa_payment_never_auto_succeeds(self):
-        resp = self.initiate(method="mpesa")
+    @patch("apps.payments.services._check_direct_gateway")
+    def test_unverified_mpesa_payment_never_auto_succeeds(self, _check_direct_gateway):
+        InsurerPaymentSetting.objects.create(
+            insurer=self.insurer, method=InsurerPaymentSetting.Method.MPESA,
+            status=InsurerPaymentSetting.Status.VERIFIED, enabled=True, currency="KES",
+            paybill="123456", account="POLICYREF", instructions="Pay the insurer M-Pesa paybill.",
+            allowlist_documented=True, verified_by=self.provider, verified_at=timezone.now(),
+        )
+        resp = self.client_auth.post(
+            "/api/v1/payments/direct/initiate/",
+            {"application": str(self.application.id), "method": "mpesa", "phone": "0712345678"},
+            content_type="application/json",
+            HTTP_IDEMPOTENCY_KEY="unverified-mpesa",
+        )
         self.assertEqual(resp.status_code, 201, resp.content)
-        payment_id = resp.json()["payment"]["id"]
+        payment = resp.json()["payment"]
+        self.assertEqual(payment["status"], "pending")
+        payment_id = payment["id"]
+        Payment.objects.filter(pk=payment_id).update(checkout_request_id="unverified-checkout")
         callback = self.client.post(
             "/api/v1/payments/mpesa/callback/",
             {
                 "Body": {
                     "stkCallback": {
-                        "CheckoutRequestID": "unconfigured-checkout",
+                        "CheckoutRequestID": "unverified-checkout",
                         "ResultCode": 0,
                         "ResultDesc": "Success",
                         "CallbackMetadata": {"Item": [{"Name": "Amount", "Value": 1}]},
@@ -89,7 +104,11 @@ class PaymentFlowTests(TestCase):
         )
         self.assertEqual(callback.status_code, 200)
         payment = Payment.objects.get(pk=payment_id)
+        self.assertEqual(payment.status, Payment.Status.PENDING)
         self.assertNotEqual(payment.status, Payment.Status.SUCCEEDED)
+        self.assertIsNone(payment.verified_at)
+        self.assertFalse(payment.receipt_number)
+        self.assertFalse(Transaction.objects.filter(payment_id=payment_id).exists())
         self.assertTrue(WebhookEvent.objects.filter(provider="mpesa").exists())
 
     def test_mpesa_callback_fails_closed_without_allowlist(self):

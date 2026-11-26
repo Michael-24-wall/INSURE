@@ -1,8 +1,5 @@
-import hmac
-import logging
 from decimal import Decimal
 
-from django.conf import settings
 from django.db.models import Q
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
@@ -19,7 +16,6 @@ from apps.audit.services import log_action
 from apps.common.models import is_platform_admin, user_org_ids
 from apps.dynamic_quotation.models import DynamicApplication
 from apps.insurance.models import Application, Insurer, Policy
-from apps.integrations.models import WebhookEvent
 from apps.notifications.services import notify
 from apps.organizations.models import Organization
 
@@ -40,19 +36,21 @@ from .serializers import (
 )
 from .services import (
     PaymentError,
+    accept_insurer_payment,
     complete_payment,
     create_refund,
     gateway_status,
-    handle_stk_callback,
+    handle_callback,
     initiate_direct_dynamic_premium_payment,
     initiate_direct_premium_payment,
     initiate_dynamic_premium_payment,
     initiate_premium_payment,
+    record_provider_reference,
     setting_destination_complete,
-    verify_card_payment,
+    supported_methods,
+    validate_no_secret_payload,
+    verified_payment_evidence,
 )
-
-logger = logging.getLogger(__name__)
 
 
 def _scope_payments(user):
@@ -71,6 +69,20 @@ def _scope_payments(user):
         | Q(policy__insurer__organization_id__in=org_ids)
         | Q(claim__policy__insurer__organization_id__in=org_ids)
     ).distinct()
+
+
+def _payment_insurer_org_id(payment):
+    if payment.insurer_id:
+        return payment.insurer.organization_id
+    if payment.application_id:
+        return payment.application.quotation.insurer.organization_id
+    if payment.dynamic_application_id:
+        return payment.dynamic_application.insurer.organization_id
+    if payment.policy_id:
+        return payment.policy.insurer.organization_id
+    if payment.claim_id:
+        return payment.claim.policy.insurer.organization_id
+    return None
 
 
 class PaymentViewSet(viewsets.ReadOnlyModelViewSet):
@@ -145,16 +157,50 @@ class PaymentViewSet(viewsets.ReadOnlyModelViewSet):
         serializer = VerifyPaymentSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         try:
+            provider_reference = serializer.validated_data["provider_reference"]
             payment = complete_payment(
                 payment.id,
-                provider_reference=serializer.validated_data["provider_reference"],
+                provider_reference=provider_reference,
                 raw={"notes": serializer.validated_data.get("notes", ""), "manual": True},
                 actor=request.user,
+                confirmation_source="manual_review",
+                reconciliation_reference=provider_reference,
+                reconciliation_source="manual_review",
             )
         except PaymentError as exc:
             raise ValidationError({"detail": str(exc)})
         log_action(request.user, "payment.verified", payment, changes={"reference": payment.provider_reference})
         return Response(PaymentSerializer(payment).data)
+
+    @action(detail=True, methods=["post"], url_path="insurer-accept")
+    def insurer_accept(self, request, pk=None):
+        payment = self.get_object()
+        if not is_platform_admin(request.user):
+            insurer_org_id = _payment_insurer_org_id(payment)
+            if insurer_org_id not in user_org_ids(request.user):
+                raise PermissionDenied("Only authorised provider staff or administrators can accept payments.")
+        payload = request.data or {}
+        if not isinstance(payload, dict) or set(payload) - {"evidence", "provider_reference"}:
+            raise ValidationError({"detail": "Only evidence and provider_reference are accepted."})
+        validate_no_secret_payload(payload)
+        evidence = payload.get("evidence") or {}
+        if not isinstance(evidence, dict):
+            raise ValidationError({"evidence": "Evidence must be an object."})
+        if not verified_payment_evidence(payment):
+            raise ValidationError({"detail": "Insurer acceptance requires verified payment evidence."})
+        if payload.get("provider_reference"):
+            payment = record_provider_reference(payment, payload["provider_reference"], evidence)
+        try:
+            payment = accept_insurer_payment(payment, request.user, evidence)
+        except PaymentError as exc:
+            raise ValidationError({"detail": str(exc)})
+        log_action(request.user, "payment.insurer_accepted", payment)
+        return Response(
+            {
+                "payment": PaymentSerializer(payment).data,
+                "issuance_evidence": verified_payment_evidence(payment),
+            }
+        )
 
     @action(detail=True, methods=["post"])
     def refund(self, request, pk=None):
@@ -175,7 +221,11 @@ class PaymentViewSet(viewsets.ReadOnlyModelViewSet):
         serializer.is_valid(raise_exception=True)
         try:
             refund = create_refund(
-                payment, serializer.validated_data["amount"], serializer.validated_data["reason"], request.user
+                payment,
+                serializer.validated_data["amount"],
+                serializer.validated_data["reason"],
+                request.user,
+                idempotency_key=(request.headers.get("Idempotency-Key") or "").strip() or None,
             )
         except PaymentError as exc:
             raise ValidationError({"detail": str(exc)})
@@ -198,6 +248,7 @@ class PaymentViewSet(viewsets.ReadOnlyModelViewSet):
                 "paid_at": payment.verified_at,
                 "provider_reference": payment.provider_reference,
                 "purpose": payment.purpose,
+                "verification_evidence": verified_payment_evidence(payment),
             }
         )
 
@@ -353,8 +404,10 @@ class DirectPaymentMethodsView(APIView):
         ).first()
         if not insurer:
             return Response([])
+        methods = supported_methods({"insurer": insurer})
         qs = InsurerPaymentSetting.objects.filter(
             insurer=insurer,
+            method__in=methods,
             enabled=True,
             status=InsurerPaymentSetting.Status.VERIFIED,
             currency="KES",
@@ -538,26 +591,11 @@ class MpesaCallbackView(APIView):
     throttle_scope = "webhook"
 
     def post(self, request):
-        if not self._ip_allowed(request):
+        try:
+            result = handle_callback(Payment.Method.MPESA, request)
+        except PaymentError:
             return Response({"ResultCode": 0, "ResultDesc": "Rejected"}, status=status.HTTP_403_FORBIDDEN)
-        result = handle_stk_callback(request.data)
         return Response({"ResultCode": result["result_code"], "ResultDesc": result["result_desc"]})
-
-    def _ip_allowed(self, request):
-        allowed = settings.M_PESA_ALLOWED_IPS
-        if allowed:
-            peers = {request.META.get("REMOTE_ADDR", "")}
-            if settings.M_PESA_TRUST_FORWARDED_FOR:
-                forwarded = request.META.get("HTTP_X_FORWARDED_FOR", "")
-                if forwarded:
-                    peers.add(forwarded.split(",")[0].strip())
-            return bool(peers & set(allowed))
-        # Fail closed in production: an unallowlisted callback cannot be
-        # trusted. DEBUG is allowed to accept callbacks without the allowlist.
-        if settings.DEBUG:
-            return True
-        logger.error("M-Pesa callback rejected: M_PESA_ALLOWED_IPS is not configured.")
-        return False
 
 
 class CardCallbackView(APIView):
@@ -568,36 +606,8 @@ class CardCallbackView(APIView):
     throttle_scope = "webhook"
 
     def post(self, request):
-        if not self._signature_valid(request):
-            return Response({"status": "rejected"}, status=status.HTTP_403_FORBIDDEN)
-        tx_ref = (request.data or {}).get("data", {}).get("tx_ref") or (request.data or {}).get("tx_ref")
-        if not tx_ref:
-            return Response({"status": "ignored"})
-        self._record_event(tx_ref, request.data)
-        payment = Payment.objects.filter(reference=tx_ref, method=Payment.Method.CARD).first()
-        if not payment:
-            return Response({"status": "unknown"})
         try:
-            verify_card_payment(payment.id)
-        except Exception:
-            logger.exception("Card webhook processing failed for %s", tx_ref)
-        return Response({"status": "accepted"})
-
-    def _signature_valid(self, request):
-        expected = settings.FLW_WEBHOOK_HASH
-        if expected:
-            provided = request.headers.get("verif-hash", "")
-            return bool(provided) and hmac.compare_digest(provided, expected)
-        # Fail closed in production: an unsigned card webhook cannot be trusted.
-        if settings.DEBUG:
-            return True
-        logger.error("Flutterwave webhook rejected: FLW_WEBHOOK_HASH is not configured.")
-        return False
-
-    def _record_event(self, tx_ref, payload):
-        event_id = f"card:{tx_ref}"
-        WebhookEvent.objects.get_or_create(
-            provider="flutterwave",
-            event_id=event_id,
-            defaults={"event_type": "card_webhook", "payload": payload or {}},
-        )
+            result = handle_callback(Payment.Method.CARD, request)
+        except PaymentError:
+            return Response({"status": "rejected"}, status=status.HTTP_403_FORBIDDEN)
+        return Response(result)

@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Download, FileText, LockKeyhole, Plus, ShieldCheck } from "lucide-react";
+import { ArrowLeft, CreditCard, Download, FileText, LockKeyhole, Plus, ShieldCheck } from "lucide-react";
 import { Link, useParams } from "react-router-dom";
-import api, { downloadFile, getErrorMessage } from "../../api/client";
+import api, { downloadFile, getErrorMessage, listData } from "../../api/client";
 import { useAuth } from "../../context/AuthContext";
 import { useToast } from "../../context/ToastContext";
 import { formatDate, formatDateTime, titleize } from "../../lib/format";
@@ -67,6 +67,9 @@ export default function ApplicationWorkflowDetail() {
   const [decision, setDecision] = useState(EMPTY_DECISION);
   const [issueForm, setIssueForm] = useState(EMPTY_ISSUE);
   const [requirementDraft, setRequirementDraft] = useState(EMPTY_REQUIREMENT);
+  const [payMethod, setPayMethod] = useState("");
+  const [phone, setPhone] = useState("");
+  const [createdPayment, setCreatedPayment] = useState(null);
 
   const detail = useQuery({
     queryKey: ["application-workflow", id],
@@ -80,6 +83,11 @@ export default function ApplicationWorkflowDetail() {
     queryKey: ["application-workflow-details", id],
     queryFn: async () => (await api.get(`${baseDocumentPath(id)}/details/`)).data,
   });
+  const directMethods = useQuery({
+    queryKey: ["direct-payment-methods", detail.data?.application?.insurer_id],
+    queryFn: async () => listData((await api.get(`/payments/direct/methods/?insurer=${detail.data.application.insurer_id}`)).data),
+    enabled: Boolean(detail.data?.application?.insurer_id),
+  });
 
   const role = user?.role;
   const isCustomer = role === "customer";
@@ -91,6 +99,21 @@ export default function ApplicationWorkflowDetail() {
   const schema = (schemas.data || []).find((entry) => entry.code === item?.category_code);
   const canEdit = canEditApplicationDetails(role, item?.status);
   const canManageDocuments = isCustomer || isBroker || isInsurer;
+  const directMethodPayload = directMethods.data;
+  const directMethodRows = Array.isArray(directMethodPayload)
+    ? directMethodPayload
+    : Array.isArray(directMethodPayload?.results)
+      ? directMethodPayload.results
+      : [];
+  const methodOptions = directMethodRows.map((method) => ({
+    value: method.method,
+    label: method.method === "mpesa" ? "M-Pesa" : method.method === "card" ? "Card" : "Bank transfer",
+  }));
+  const selectedMethod = directMethodRows.find((method) => method.method === payMethod);
+
+  useEffect(() => {
+    if (methodOptions.length && !methodOptions.some((option) => option.value === payMethod)) setPayMethod(methodOptions[0].value);
+  }, [methodOptions, payMethod]);
 
   useEffect(() => {
     if (form.data?.data && schema) {
@@ -136,6 +159,28 @@ export default function ApplicationWorkflowDetail() {
       setError("");
       setFiles((current) => ({ ...current, [variables.requirementId]: null }));
       toast.push("Document submitted for review.", "success");
+    },
+    onError: (err) => setError(getErrorMessage(err)),
+  });
+
+  const pay = useMutation({
+    mutationFn: async () => (await api.post("/payments/direct/initiate/", {
+      dynamic_application: item?.application?.id || id,
+      method: payMethod,
+      phone,
+    }, {
+      headers: { "Idempotency-Key": crypto.randomUUID?.() || `${id}-${Date.now()}` },
+    })).data,
+    onSuccess: (data) => {
+      const checkoutLink = data.payment?.metadata?.checkout_link;
+      if (checkoutLink) {
+        window.location.href = checkoutLink;
+        return;
+      }
+      setCreatedPayment(data.payment);
+      refresh();
+      toast.push("Payment initiated.", "success");
+      setModal(null);
     },
     onError: (err) => setError(getErrorMessage(err)),
   });
@@ -262,6 +307,11 @@ export default function ApplicationWorkflowDetail() {
                 Withdraw
               </Button>
             ) : null}
+            {isCustomer && (item.status === "approved" || readiness.ready) ? (
+              <Button variant="lime" icon={CreditCard} onClick={() => setModal("pay")}>
+                Pay premium
+              </Button>
+            ) : null}
             {isInsurer ? (
               <Button variant="secondary" icon={Plus} onClick={() => run(`${baseDocumentPath(id)}/refresh-requirements/`, {}, "Document requirements refreshed.")}>
                 Refresh requirements
@@ -309,6 +359,14 @@ export default function ApplicationWorkflowDetail() {
       />
 
       {error ? <div className="mb-5"><Alert>{error}</Alert></div> : null}
+      {createdPayment ? (
+        <div className="mb-5">
+          <Alert title={`Payment ${createdPayment.reference} · ${titleize(createdPayment.status)}`}>
+            {selectedMethod?.instructions || createdPayment.metadata?.instructions || "Your payment is recorded. Await confirmation from the insurer."}
+            <div className="mt-3"><Link to="/app/payments"><Button size="sm" variant="secondary">View payment status</Button></Link></div>
+          </Alert>
+        </div>
+      ) : null}
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
         <div className="space-y-6">
@@ -675,6 +733,23 @@ export default function ApplicationWorkflowDetail() {
             <Button type="submit" variant="lime" loading={action.isPending}>Issue policy</Button>
           </div>
         </form>
+      </Modal>
+
+      <Modal
+        open={modal === "pay"}
+        onClose={() => setModal(null)}
+        title="Pay your premium"
+        description="Payment details are fetched from the verified insurer configuration."
+        footer={<><Button variant="secondary" onClick={() => setModal(null)}>Cancel</Button><Button onClick={() => pay.mutate()} loading={pay.isPending} disabled={!payMethod}>Initiate payment</Button></>}
+      >
+        <div className="space-y-4">
+          {directMethods.isLoading && <Alert tone="info">Loading insurer-approved payment methods…</Alert>}
+          {directMethods.isError && <Alert>Could not load payment methods for this insurer.</Alert>}
+          <Select label="Payment method" value={payMethod} onChange={(event) => setPayMethod(event.target.value)} options={methodOptions} />
+          {selectedMethod?.instructions && <Alert tone="info">{selectedMethod.instructions}</Alert>}
+          {payMethod === "mpesa" && <Input label="M-Pesa phone" required value={phone} onChange={(event) => setPhone(event.target.value)} placeholder="07XX XXX XXX" />}
+          <Alert tone="warning">The policy is issued only after the insurer confirms this payment.</Alert>
+        </div>
       </Modal>
     </div>
   );

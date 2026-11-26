@@ -1,11 +1,10 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { ArrowLeft, CheckCircle2, ClipboardCheck, CreditCard, FileText, ShieldCheck } from "lucide-react";
-import api, { getErrorMessage } from "../api/client";
+import api, { getErrorMessage, listData } from "../api/client";
 import { useToast } from "../context/ToastContext";
 import { formatCurrency, formatDate, titleize, todayISO } from "../lib/format";
-import { PAYMENT_METHODS } from "../lib/constants";
 import { Alert, Button, Input, Modal, PageLoader, Select, StatusBadge, Textarea } from "../components/ui";
 import { DetailItem } from "../components/DataTable";
 
@@ -55,6 +54,24 @@ export default function ApplicationDetail() {
     queryFn: async () => (await api.get(`/applications/${id}/`)).data,
   });
 
+  const directMethods = useQuery({
+    queryKey: ["direct-payment-methods", query.data?.insurer_id],
+    queryFn: async () => listData((await api.get(`/payments/direct/methods/?insurer=${query.data.insurer_id}`)).data),
+    enabled: Boolean(query.data?.insurer_id) && !isProvider && !isDealer,
+  });
+
+  const methodOptions = (directMethods.data || []).map((method) => ({
+    value: method.method,
+    label: method.method === "mpesa" ? "M-Pesa" : method.method === "card" ? "Card" : "Bank transfer",
+  }));
+  const selectedMethod = (directMethods.data || []).find((method) => method.method === payMethod);
+
+  useEffect(() => {
+    if (methodOptions.length && !methodOptions.some((option) => option.value === payMethod)) {
+      setPayMethod(methodOptions[0].value);
+    }
+  }, [methodOptions, payMethod]);
+
   const action = useMutation({
     mutationFn: async ({ key, body }) => {
       const paths = {
@@ -80,7 +97,7 @@ export default function ApplicationDetail() {
   });
 
   const pay = useMutation({
-    mutationFn: async () => (await api.post("/payments/initiate/", {
+    mutationFn: async () => (await api.post("/payments/direct/initiate/", {
       application: id,
       method: payMethod,
       phone,
@@ -160,7 +177,12 @@ export default function ApplicationDetail() {
       {createdPayment && (
         <div className="mb-5">
           <Alert tone={createdPayment.status === "succeeded" ? "success" : "info"} title={`Payment ${createdPayment.reference} · ${titleize(createdPayment.status)}`}>
-            {createdPayment.metadata?.instructions || "Your payment is recorded. Await confirmation from the insurer."}
+            {selectedMethod?.instructions || createdPayment.metadata?.instructions || "Your payment is recorded. Await confirmation from the insurer."}
+            <div className="mt-3 flex flex-wrap gap-2">
+              <Link to="/app/payments"><Button size="sm" variant="secondary">View payment status</Button></Link>
+              {createdPayment.status === "succeeded" && <Link to="/app/payments"><Button size="sm" variant="brand">Open receipt</Button></Link>}
+              <Button size="sm" variant="secondary" onClick={() => pay.mutate()}>Retry payment</Button>
+            </div>
           </Alert>
         </div>
       )}
@@ -238,15 +260,12 @@ export default function ApplicationDetail() {
         footer={<><Button variant="secondary" onClick={() => setModal(null)}>Cancel</Button><Button onClick={() => pay.mutate()} loading={pay.isPending}>Initiate payment</Button></>}
       >
         <div className="space-y-4">
-          <Select label="Payment method" value={payMethod} onChange={(event) => setPayMethod(event.target.value)} options={PAYMENT_METHODS} />
+          {directMethods.isLoading && <Alert tone="info">Loading insurer-approved payment methods…</Alert>}
+          {directMethods.isError && <Alert>Could not load payment methods for this insurer.</Alert>}
+          <Select label="Payment method" value={payMethod} onChange={(event) => setPayMethod(event.target.value)} options={methodOptions} />
+          {selectedMethod?.instructions && <Alert tone="info">{selectedMethod.instructions}</Alert>}
           {payMethod === "mpesa" && <Input label="M-Pesa phone" required value={phone} onChange={(event) => setPhone(event.target.value)} placeholder="07XX XXX XXX" />}
-          <Alert tone="info">
-            {payMethod === "mpesa"
-              ? "If Daraja is configured, an STK prompt is sent to your phone. Otherwise the payment stays pending for manual reconciliation."
-              : payMethod === "card"
-                ? "You'll be redirected to a secure checkout page to complete your card payment."
-                : "The policy is only issued after authorised provider staff verify the payment reference."}
-          </Alert>
+          <Alert tone="warning">Payment details come from the verified insurer configuration and cannot be changed here. The policy is issued only after the payment is confirmed.</Alert>
         </div>
       </Modal>
 
